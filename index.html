@@ -766,6 +766,34 @@
       text-overflow: ellipsis;
     }
     .singer-float.show { display: block; }
+    .capo-float {
+      display: none;
+      position: absolute;
+      top: calc(var(--hdr) + var(--sat) + 8px);
+      right: 14px;
+      z-index: 8;
+      pointer-events: none;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: #1c1c1e;
+      color: #fff;
+      border: 1px solid #3a3a3c;
+      font-size: 15px;
+      font-weight: 700;
+    }
+    .capo-float.show { display: block; }
+    .capo-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+    .capo-choice {
+      min-width: 52px;
+      padding: 10px 8px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font: 600 16px inherit;
+      cursor: pointer;
+    }
+    .capo-choice.active { background: var(--accent); color: #fff; border-color: var(--accent); }
 
     /* ── Chord Helper ─────────────────────────────────── */
     #chord-fab {
@@ -2149,7 +2177,7 @@
     <button class="btn-refresh" id="btn-refresh" title="Refresh app">↺</button>
     <button class="btn-fullscreen" id="btn-fs-start" title="Full screen">⛶</button>
   </div>
-  <div class="version-badge">V 4.84</div>
+  <div class="version-badge">V 4.85</div>
 
   <img class="hero-photo"
        src="band-hero.jpg"
@@ -2503,6 +2531,17 @@
   </div>
 </div>
 
+<div class="modal-bg" id="capo-modal">
+  <div class="modal-box" style="gap:14px;">
+    <div class="modal-title">Capo</div>
+    <div style="color:var(--muted);font-size:15px;line-height:1.4;">Chord shapes on this device only. The song key for everyone else stays the same.</div>
+    <div class="capo-choices" id="capo-choices"></div>
+    <div class="modal-actions">
+      <button class="btn-ghost" id="capo-close">Done</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-bg" id="arr-key-modal">
   <div class="modal-box" style="gap:14px;">
     <div class="modal-title" id="arr-key-title">Change key</div>
@@ -2617,12 +2656,14 @@
     <div class="vhdr-menu" id="btn-menu">⋯</div>
   </div>
   <div class="singer-float" id="singer-float"></div>
+  <div class="capo-float" id="capo-float"></div>
 
   <!-- Dropdown menu -->
   <div class="dropdown-menu" id="dropdown">
     <div class="dropdown-item" id="mi-share-notes">👥&nbsp; Share notes</div>
     <div class="dropdown-item" id="mi-note-style">✎&nbsp; Note style</div>
     <div class="dropdown-item" id="mi-reorder" style="display:none;">✏️&nbsp; Edit setlist</div>
+    <div class="dropdown-item" id="mi-capo">🎸&nbsp; Capo</div>
     <div class="dropdown-item" id="mi-print-pdf">📄&nbsp; Print to PDF</div>
     <div class="dropdown-item" id="mi-clear">🗑&nbsp; Clear all notes</div>
     <div class="dropdown-item" id="mi-clear-ink">✎&nbsp; Clear ink</div>
@@ -3667,6 +3708,17 @@ function targetKeyForPage(songId, pageIndex) {
   return pageKey;
 }
 
+const CAPO_KEY = 'bandnotes_capo';
+function capoFret() {
+  const n = parseInt(localStorage.getItem(CAPO_KEY) || '0', 10);
+  return n >= 1 && n <= 7 ? n : 0;
+}
+function shapeKey(key) {
+  const n = normalizeChartKey(key);
+  const capo = capoFret();
+  if (!n || !capo) return n;
+  return transposeNoteName(n, -capo);
+}
 function keyChangeLabelForPage(songId, pageIndex) {
   const slide = (app.slides || []).find(s => s.songId === songId);
   if (!slide || !Array.isArray(slide.pageKeys)) return '';
@@ -3707,9 +3759,9 @@ async function paintTransposedChords(page, ctx, viewport, songId, pageIndex, for
   const slideEarly = (app.slides || []).find(s => s.songId === songId);
   if (slideEarly && !slideEarly.originalKey && slideEarly.arrSourceKey)
     slideEarly.originalKey = slideEarly.arrSourceKey;
-  const target = forcedTarget || targetKeyForPage(songId, pageIndex);
-  const autoTag = tagText || keyChangeLabelForPage(songId, pageIndex);
-  if (!target && !autoTag) return '';
+  const preTarget = forcedTarget || targetKeyForPage(songId, pageIndex);
+  const preTag = tagText || keyChangeLabelForPage(songId, pageIndex);
+  if (!preTarget && !preTag && !capoFret()) return '';
   let tc;
   try { tc = await page.getTextContent(); } catch { return ''; }
   const items = (tc.items || []).filter(it => it && it.str && it.transform);
@@ -3720,7 +3772,10 @@ async function paintTransposedChords(page, ctx, viewport, songId, pageIndex, for
     if (m) { source = normalizeChartKey(m[1]); break; }
   }
   if (slide && source) slide.originalKey = source;
-  if (!source || source === target) {
+  const sounding = preTarget || source;
+  const target = shapeKey(sounding) || sounding;
+  const autoTag = preTag ? (shapeKey(preTag) || preTag) : '';
+  if (!source || !target || source === target) {
     if (autoTag) drawKeyChangeTag(page, items, ctx, viewport, autoTag, nearTop);
     return source;
   }
@@ -4392,6 +4447,7 @@ function updateSlideNav() {
   const prevBtn = document.getElementById('btn-slide-prev');
   const nextBtn = document.getElementById('btn-slide-next');
   updateSingerFloat();
+  updateCapoFloat();
 
   if (!counter) return;
 
@@ -5291,6 +5347,52 @@ document.getElementById('btn-note-size-up').addEventListener('click', () => {
   document.getElementById('note-size-display').textContent = next + 'pt';
 });
 
+function updateCapoFloat() {
+  const el = document.getElementById('capo-float');
+  if (!el) return;
+  const viewerOn = document.getElementById('viewer').classList.contains('active');
+  const fret = capoFret();
+  el.textContent = fret ? `Capo ${fret}` : '';
+  el.classList.toggle('show', !!(viewerOn && fret));
+}
+function renderCapoChoices() {
+  const box = document.getElementById('capo-choices');
+  if (!box) return;
+  const current = capoFret();
+  box.innerHTML = '';
+  [['0', 'Off'], ['1','1'], ['2','2'], ['3','3'], ['4','4'], ['5','5'], ['6','6'], ['7','7']].forEach(([value, label]) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'capo-choice' + ((parseInt(value, 10) || 0) === current ? ' active' : '');
+    btn.textContent = label;
+    btn.addEventListener('click', () => applyCapo(parseInt(value, 10) || 0));
+    box.appendChild(btn);
+  });
+}
+function applyCapo(fret) {
+  const n = Math.max(0, Math.min(7, parseInt(fret, 10) || 0));
+  localStorage.setItem(CAPO_KEY, String(n));
+  renderCapoChoices();
+  updateCapoFloat();
+  if (arrState) arrState.transposedPages = {};
+  const preview = document.getElementById('arr-preview-pane');
+  if (arrState && preview) arrRenderPreview(preview);
+  (app.slides || []).forEach(s => releaseSlide(s));
+  if (document.getElementById('viewer').classList.contains('active') && app.slides && app.slides.length)
+    goToSlide(app.slideIdx);
+}
+document.getElementById('mi-capo').addEventListener('click', () => {
+  closeDropdown();
+  renderCapoChoices();
+  document.getElementById('capo-modal').classList.add('open');
+});
+document.getElementById('capo-close').addEventListener('click', () => {
+  document.getElementById('capo-modal').classList.remove('open');
+});
+document.getElementById('capo-modal').addEventListener('click', e => {
+  if (e.target.id === 'capo-modal') e.currentTarget.classList.remove('open');
+});
+
 document.getElementById('mi-print-pdf').addEventListener('click', () => {
   closeDropdown();
   // Open the output window NOW while the user gesture is still active;
@@ -5591,6 +5693,7 @@ function goBack() {
   app.slides    = [];
   app.slideIdx  = 0;
   updateSingerFloat();
+  updateCapoFloat();
   _sharedAnns   = [];
   inkResetMemory();
   document.getElementById('shared-notes-chip').style.display = 'none';
@@ -5617,6 +5720,8 @@ document.getElementById('btn-menu').addEventListener('click', e => {
   const s = currentSession();
   const canEditSetlist = s && s.groupId && s.setlistId && canManageGroup(s.groupId);
   document.getElementById('mi-reorder').style.display = canEditSetlist ? '' : 'none';
+  const capoItem = document.getElementById('mi-capo');
+  if (capoItem) capoItem.innerHTML = capoFret() ? `🎸&nbsp; Capo · ${capoFret()}` : '🎸&nbsp; Capo · Off';
   document.getElementById('dropdown').classList.toggle('open');
 });
 // Touch press feedback on dropdown items

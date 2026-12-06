@@ -2147,7 +2147,7 @@
     <button class="btn-refresh" id="btn-refresh" title="Refresh app">↺</button>
     <button class="btn-fullscreen" id="btn-fs-start" title="Full screen">⛶</button>
   </div>
-  <div class="version-badge">V 4.78</div>
+  <div class="version-badge">V 4.79</div>
 
   <img class="hero-photo"
        src="band-hero.jpg"
@@ -2501,6 +2501,21 @@
   </div>
 </div>
 
+<div class="modal-bg" id="arr-key-modal">
+  <div class="modal-box" style="gap:14px;">
+    <div class="modal-title" id="arr-key-title">Change key</div>
+    <div id="arr-key-current" style="font-size:17px;"></div>
+    <div>
+      <div class="field-label">Change key to</div>
+      <select id="arr-key-select" class="sl-key-select" style="width:100%;font-size:16px;"></select>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-ghost" id="arr-key-cancel">Cancel</button>
+      <button class="btn-primary" id="arr-key-save">Save →</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-bg" id="rename-song-modal">
   <div class="modal-box">
     <div class="modal-title">Rename Song ✏️</div>
@@ -2761,6 +2776,8 @@ async function cacheSongPdf(gid, songId, songName, pdfData, extra = {}) {
   await idbPut(IDB_STORE, `${gid}/${songId}`, {
     songId, songName, pdfData,
     defaultKey: extra.defaultKey != null ? extra.defaultKey : (prev && prev.defaultKey) || '',
+    pageKeys: extra.pageKeys != null ? extra.pageKeys : (prev && prev.pageKeys) || [],
+    arrSourceKey: extra.arrSourceKey != null ? extra.arrSourceKey : (prev && prev.arrSourceKey) || '',
     cachedAt: Date.now()
   });
 }
@@ -3630,8 +3647,29 @@ function keyBySongFromSelected() {
   return map;
 }
 
-async function paintTransposedChords(page, ctx, viewport, songId) {
-  const target = keyChoiceForSong(songId);
+function transposeNoteName(name, steps) {
+  const n = normalizeChartKey(name);
+  if (!n) return '';
+  return CHART_KEYS[(CHART_KEY_INDEX[n] + steps + 120) % 12];
+}
+function targetKeyForPage(songId, pageIndex) {
+  const slide = (app.slides || []).find(s => s.songId === songId);
+  const songKey = keyChoiceForSong(songId);
+  const source = normalizeChartKey((slide && (slide.originalKey || slide.arrSourceKey)) || '');
+  const pageKey = slide && Array.isArray(slide.pageKeys) ? normalizeChartKey(slide.pageKeys[pageIndex]) : '';
+  if (!pageKey) return songKey;
+  if (songKey && source && songKey !== source) {
+    const delta = (CHART_KEY_INDEX[songKey] - CHART_KEY_INDEX[source] + 12) % 12;
+    return transposeNoteName(pageKey, delta);
+  }
+  return pageKey;
+}
+
+async function paintTransposedChords(page, ctx, viewport, songId, pageIndex) {
+  const slideEarly = (app.slides || []).find(s => s.songId === songId);
+  if (slideEarly && !slideEarly.originalKey && slideEarly.arrSourceKey)
+    slideEarly.originalKey = slideEarly.arrSourceKey;
+  const target = targetKeyForPage(songId, pageIndex);
   if (!target) return '';
   let tc;
   try { tc = await page.getTextContent(); } catch { return ''; }
@@ -4029,6 +4067,8 @@ async function launchViewer(session) {
         app.slides.push({
           el: slide, songName: sp.songName, songId: sp.songId, bpm: sp.bpm || null,
           defaultKey: sp.defaultKey || '',
+          pageKeys: sp.pageKeys || [],
+          arrSourceKey: sp.arrSourceKey || '',
           pdfBytes: sp.pdfData, pdfDoc: null, _ready: false,
           renderedAtZoom: 0, renderedAtWidth: 0
         });
@@ -4407,7 +4447,7 @@ async function renderPages(container, pdfDoc, songId, renderGen) {
       app.pages = app.pages.filter(pg => pg !== pageRec);
       return;
     }
-    try { await paintTransposedChords(page, ctx, vp, songId); } catch (err) { console.warn('key change', err); }
+    try { await paintTransposedChords(page, ctx, vp, songId, p - 1); } catch (err) { console.warn('key change', err); }
     initLassoLayer(pageRec);
   }
 }
@@ -6730,6 +6770,8 @@ async function openGroupSetlist(setlistId, sl) {
         let pdfData   = null;
         let songBpm   = null;
         let defaultKey = '';
+        let pageKeys = [];
+        let arrSourceKey = '';
         let fromCache = false;
         let anns      = [];
 
@@ -6743,6 +6785,8 @@ async function openGroupSetlist(setlistId, sl) {
               songName = song.name;
               songBpm  = song.bpm || null;
               defaultKey = song.defaultKey || '';
+              pageKeys = song.arrPageKeys || [];
+              arrSourceKey = song.arrSourceKey || '';
               const url  = await storage.ref(song.storagePath).getDownloadURL();
               const buf  = await new Promise((resolve, reject) => {
                 const xhr = new XMLHttpRequest();
@@ -6758,7 +6802,7 @@ async function openGroupSetlist(setlistId, sl) {
                 binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
               pdfData = 'data:application/pdf;base64,' + btoa(binary);
               // Cache for offline use
-              cacheSongPdf(currentGroupId, songId, songName, pdfData, { defaultKey });
+              cacheSongPdf(currentGroupId, songId, songName, pdfData, { defaultKey, pageKeys, arrSourceKey });
             }
           } catch (fetchErr) {
             // Live fetch failed — fall through to cache below
@@ -6772,6 +6816,8 @@ async function openGroupSetlist(setlistId, sl) {
             pdfData   = cached.pdfData;
             songName  = cached.songName;
             defaultKey = cached.defaultKey || defaultKey;
+            pageKeys = cached.pageKeys || pageKeys;
+            arrSourceKey = cached.arrSourceKey || arrSourceKey;
             fromCache = true;
           }
         }
@@ -6800,7 +6846,7 @@ async function openGroupSetlist(setlistId, sl) {
           if (stored) songBpm = parseInt(stored, 10) || null;
         }
 
-        return { sp: { songId, songName, pdfData, bpm: songBpm, defaultKey }, anns, fromCache };
+        return { sp: { songId, songName, pdfData, bpm: songBpm, defaultKey, pageKeys, arrSourceKey }, anns, fromCache };
       }));
       for (const result of songResults) {
         if (!result) continue;
@@ -7389,6 +7435,7 @@ async function openLibrarySong(songId, song) {
       fromLibrary: true,
       songIds:     [songId],
       songPdfs:    [{ songId, songName: song.name, pdfData, defaultKey: song.defaultKey || '',
+        pageKeys: song.arrPageKeys || [], arrSourceKey: song.arrSourceKey || '',
         bpm: song.bpm || parseInt(localStorage.getItem('bandnotes_song_bpm_' + currentGroupId + '_' + songId) || '0', 10) || null,
       }],
       annotations,
@@ -7537,6 +7584,7 @@ async function openArrangeScreen(songId, song, pdfData) {
       console.log('[Arrange] Fresh start — no saved sections found');
     }
     await arrRenderThumbs();
+    arrState.sourceKey = await detectArrangementKey(arrState.pdfDoc) || keyFromSongName(song.name) || normalizeChartKey(song.defaultKey) || '';
     setLoading(false);
     const secCount = arrState.sections.length;
     const arrCount = arrState.arrangement.length;
@@ -7851,7 +7899,7 @@ function arrBuildArrangerPanel(body) {
   left.className = 'arr-left';
   const leftLabel = document.createElement('div');
   leftLabel.className   = 'arr-left-label';
-  leftLabel.textContent = 'Order — drag to rearrange · + to repeat';
+  leftLabel.textContent = 'Order — drag to rearrange · double-tap to change key';
   left.appendChild(leftLabel);
   const listEl = document.createElement('div');
   listEl.className = 'arr-section-list';
@@ -7964,13 +8012,27 @@ function arrRenderSectionList() {
     card.innerHTML = `
       <span class="arr-drag-handle" title="Drag to reorder">⣿</span>
       <span class="arr-card-name">${esc(sec.name)}</span>
-      <span class="arr-card-meta">${pageCount}p</span>
+      <span class="arr-card-meta">${pageCount}p${item.key ? ' · ' + esc(item.key) : ''}</span>
       <button class="arr-card-btn arr-move-btn" data-role="up"   title="Move up"${idx === 0 ? ' disabled' : ''}>↑</button>
       <button class="arr-card-btn arr-move-btn" data-role="down" title="Move down"${idx === total - 1 ? ' disabled' : ''}>↓</button>
       <button class="arr-card-btn" data-role="dup"  title="Add another copy">+</button>
       <button class="arr-card-btn" data-role="del"  title="Set aside — you can restore it from Deleted">✕</button>`;
 
-    card.addEventListener('dragstart', e => {
+    let lastSectionTap = 0;
+    card.addEventListener('click', e => {
+      if (e.target.closest('button')) return;
+      const now = Date.now();
+      if (now - lastSectionTap < 450) {
+        lastSectionTap = 0;
+        openArrKeyModal(item, sec);
+      } else {
+        lastSectionTap = now;
+      }
+    });
+    card.addEventListener('dblclick', e => {
+      if (e.target.closest('button')) return;
+      openArrKeyModal(item, sec);
+    });
       dragSrcIdx   = idx;
       _lastDropPos = '';
       card.classList.add('dragging');
@@ -8001,12 +8063,13 @@ function arrRenderSectionList() {
     });
     card.querySelector('[data-role="dup"]').addEventListener('click', e => {
       e.stopPropagation();
-      arrState.arrangement.splice(idx + 1, 0, { instanceId: genId(), sectionId: item.sectionId });
+      arrState.arrangement.splice(idx + 1, 0, { instanceId: genId(), sectionId: item.sectionId, key: item.key || '' });
       arrRenderSectionList();
     });
     card.querySelector('[data-role="del"]').addEventListener('click', e => {
       e.stopPropagation();
       if (arrState.arrangement.length <= 1) { hint('At least one section must remain in the arrangement.'); return; }
+      if (item.key) sec.key = item.key;
       arrState.arrangement.splice(idx, 1);
       arrRenderSectionList();
     });
@@ -8027,12 +8090,21 @@ function arrRenderSectionList() {
       card.className = 'arr-section-card arr-section-deleted';
       card.innerHTML = `
         <span class="arr-card-name">${esc(sec.name)}</span>
-        <span class="arr-card-meta">${pageCount}p</span>
+        <span class="arr-card-meta">${pageCount}p${sec.key ? ' · ' + esc(sec.key) : ''}</span>
         <button class="arr-card-btn" data-role="restore" title="Put this section back in the song">Restore</button>`;
       card.querySelector('[data-role="restore"]').addEventListener('click', e => {
         e.stopPropagation();
-        arrState.arrangement.push({ instanceId: genId(), sectionId: sec.id });
+        arrState.arrangement.push({ instanceId: genId(), sectionId: sec.id, key: sec.key || '' });
         arrRenderSectionList();
+      });
+      let lastDeletedTap = 0;
+      card.addEventListener('click', e => {
+        if (e.target.closest('button')) return;
+        const now = Date.now();
+        if (now - lastDeletedTap < 450) {
+          lastDeletedTap = 0;
+          openArrKeyModal(null, sec);
+        } else lastDeletedTap = now;
       });
       listEl.appendChild(card);
     });
@@ -8080,13 +8152,78 @@ function arrRenderPreview(previewEl, arrangement) {
     if (!sec) return;
     const lbl = document.createElement('div');
     lbl.className   = 'arr-preview-section-label';
-    lbl.textContent = sec.name;
+    lbl.textContent = sec.name + (item.key ? ' · ' + item.key : '');
     previewEl.appendChild(lbl);
     arrGetSectionCrops(sec).forEach(crop => {
       previewEl.appendChild(arrMakeCropEl(crop));
     });
   });
 }
+
+function arrSongKey() {
+  return normalizeChartKey(arrState && arrState.sourceKey)
+    || keyFromSongName(arrState && arrState.song && arrState.song.name)
+    || '';
+}
+function arrangementPageKeys() {
+  const keys = [];
+  for (const item of arrState.arrangement) {
+    const sec = arrState.sections.find(s => s.id === item.sectionId);
+    if (!sec) continue;
+    const n = arrGetSectionCrops(sec).length || 1;
+    const key = normalizeChartKey(item.key) || '';
+    for (let i = 0; i < n; i++) keys.push(key);
+  }
+  return keys;
+}
+async function detectArrangementKey(pdfDoc) {
+  if (!pdfDoc) return '';
+  const limit = Math.min(pdfDoc.numPages, 4);
+  for (let n = 1; n <= limit; n++) {
+    const page = await pdfDoc.getPage(n);
+    const tc = await page.getTextContent();
+    for (const item of tc.items || []) {
+      const m = KEY_LINE.exec(String(item.str || '').trim());
+      if (m) return normalizeChartKey(m[1]);
+    }
+  }
+  return '';
+}
+let _arrKeyItem = null;
+let _arrKeySec = null;
+function openArrKeyModal(item, sec) {
+  if (!arrState || !sec) return;
+  _arrKeyItem = item || null;
+  _arrKeySec = sec;
+  const songKey = arrSongKey();
+  const setKey = normalizeChartKey((item && item.key) || sec.key);
+  const showing = setKey || songKey || 'unknown';
+  document.getElementById('arr-key-title').textContent = `Change key — ${sec.name}`;
+  document.getElementById('arr-key-current').textContent = setKey
+    ? `This section is in ${setKey}. The song key is ${songKey || 'unknown'}.`
+    : `Current key: ${showing}`;
+  const sel = document.getElementById('arr-key-select');
+  let html = `<option value="">Song key${songKey ? ' (' + songKey + ')' : ''}</option>`;
+  CHART_KEYS.forEach(k => { html += `<option value="${k}">${k}</option>`; });
+  sel.innerHTML = html;
+  sel.value = setKey || '';
+  document.getElementById('arr-key-modal').classList.add('open');
+}
+document.getElementById('arr-key-cancel').addEventListener('click', () => {
+  document.getElementById('arr-key-modal').classList.remove('open');
+});
+document.getElementById('arr-key-modal').addEventListener('click', e => {
+  if (e.target.id === 'arr-key-modal') e.currentTarget.classList.remove('open');
+});
+document.getElementById('arr-key-save').addEventListener('click', () => {
+  const chosen = normalizeChartKey(document.getElementById('arr-key-select').value);
+  const songKey = arrSongKey();
+  const key = chosen && chosen !== songKey ? chosen : '';
+  if (_arrKeyItem) _arrKeyItem.key = key;
+  if (_arrKeySec) _arrKeySec.key = key;
+  document.getElementById('arr-key-modal').classList.remove('open');
+  arrRenderSectionList();
+});
 
 // ── Save ──
 async function arrSaveArrangement() {
@@ -8139,6 +8276,8 @@ async function arrSaveArrangement() {
       originalStoragePath: arrState.song.originalStoragePath,
       arrSections:         arrState.sections,
       arrArrangement:      arrState.arrangement,
+      arrPageKeys:         arrangementPageKeys(),
+      arrSourceKey:        arrState.sourceKey || '',
     });
     // localStorage — synchronous, survives page reload, zero race conditions
     try {
@@ -8147,6 +8286,8 @@ async function arrSaveArrangement() {
         JSON.stringify({
           arrSections:         arrState.sections,
           arrArrangement:      arrState.arrangement,
+          arrPageKeys:         arrangementPageKeys(),
+          arrSourceKey:        arrState.sourceKey || '',
           originalStoragePath: arrState.song.originalStoragePath,
         })
       );
@@ -8155,6 +8296,8 @@ async function arrSaveArrangement() {
     await idbPut(IDB_SETTINGS, `arr_${currentGroupId}_${arrState.songId}`, {
       arrSections:         arrState.sections,
       arrArrangement:      arrState.arrangement,
+      arrPageKeys:         arrangementPageKeys(),
+      arrSourceKey:        arrState.sourceKey || '',
       originalStoragePath: arrState.song.originalStoragePath,
     });
     // Store in-memory so re-opening the arrange screen always gets fresh data
@@ -8162,6 +8305,8 @@ async function arrSaveArrangement() {
     _arrangementCache[arrState.songId] = {
       arrSections:         arrState.sections.map(s => ({ ...s })),
       arrArrangement:      arrState.arrangement.map(a => ({ ...a })),
+      arrPageKeys:         arrangementPageKeys(),
+      arrSourceKey:        arrState.sourceKey || '',
       originalStoragePath: arrState.song.originalStoragePath,
     };
 
@@ -8170,7 +8315,10 @@ async function arrSaveArrangement() {
     for (let i = 0; i < pdfBytes.length; i += 8192)
       binary += String.fromCharCode(...pdfBytes.subarray(i, i + 8192));
     const newPdfData = 'data:application/pdf;base64,' + btoa(binary);
-    cacheSongPdf(currentGroupId, arrState.songId, arrState.song.name, newPdfData);
+    cacheSongPdf(currentGroupId, arrState.songId, arrState.song.name, newPdfData, {
+      pageKeys: arrangementPageKeys(),
+      arrSourceKey: arrState.sourceKey || '',
+    });
 
     setLoading(false);
     hint(`✓ "${arrState.song.name}" saved with new arrangement!`, 3500);

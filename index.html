@@ -2147,7 +2147,7 @@
     <button class="btn-refresh" id="btn-refresh" title="Refresh app">↺</button>
     <button class="btn-fullscreen" id="btn-fs-start" title="Full screen">⛶</button>
   </div>
-  <div class="version-badge">V 4.79</div>
+  <div class="version-badge">V 4.80</div>
 
   <img class="hero-photo"
        src="band-hero.jpg"
@@ -8033,6 +8033,7 @@ function arrRenderSectionList() {
       if (e.target.closest('button')) return;
       openArrKeyModal(item, sec);
     });
+    card.addEventListener('dragstart', e => {
       dragSrcIdx   = idx;
       _lastDropPos = '';
       card.classList.add('dragging');

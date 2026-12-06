@@ -2149,7 +2149,7 @@
     <button class="btn-refresh" id="btn-refresh" title="Refresh app">↺</button>
     <button class="btn-fullscreen" id="btn-fs-start" title="Full screen">⛶</button>
   </div>
-  <div class="version-badge">V 4.83</div>
+  <div class="version-badge">V 4.84</div>
 
   <img class="hero-photo"
        src="band-hero.jpg"
@@ -7610,7 +7610,7 @@ async function openArrangeScreen(songId, song, pdfData) {
       arrState.sections = song.arrSections;
       // Keep only arrangement entries whose sectionId still exists in sections
       let restoredArr = (song.arrArrangement || []).filter(a =>
-        arrState.sections.some(s => s.id === a.sectionId)
+        a.kind === 'key' || arrState.sections.some(s => s.id === a.sectionId)
       );
       // Only rebuild if there are literally no valid arrangement entries
       if (!restoredArr.length) {

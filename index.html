@@ -2149,7 +2149,7 @@
     <button class="btn-refresh" id="btn-refresh" title="Refresh app">↺</button>
     <button class="btn-fullscreen" id="btn-fs-start" title="Full screen">⛶</button>
   </div>
-  <div class="version-badge">V 4.82</div>
+  <div class="version-badge">V 4.83</div>
 
   <img class="hero-photo"
        src="band-hero.jpg"
@@ -3667,12 +3667,49 @@ function targetKeyForPage(songId, pageIndex) {
   return pageKey;
 }
 
-async function paintTransposedChords(page, ctx, viewport, songId, pageIndex, forcedTarget) {
+function keyChangeLabelForPage(songId, pageIndex) {
+  const slide = (app.slides || []).find(s => s.songId === songId);
+  if (!slide || !Array.isArray(slide.pageKeys)) return '';
+  const cur = normalizeChartKey(slide.pageKeys[pageIndex]);
+  if (!cur) return '';
+  const prev = pageIndex > 0 ? normalizeChartKey(slide.pageKeys[pageIndex - 1]) : '';
+  if (cur === prev) return '';
+  return targetKeyForPage(songId, pageIndex);
+}
+function drawKeyChangeTag(page, items, ctx, viewport, tagText, nearTop) {
+  const pageH = page.getViewport({ scale: 1 }).height || 1;
+  const headerRe = /^(INTRO|VERSE|CHORUS|PRE[\s-]*CHORUS|BRIDGE|TAG|ENDING|OUTRO|INSTRUMENTAL|VAMP|TURNAROUND|INTERLUDE|REFRAIN|HOOK)\b/i;
+  let best = null;
+  let bestScore = nearTop == null ? 2 : 0.22;
+  items.forEach(item => {
+    if (!item || !item.str || !item.transform) return;
+    const s = String(item.str).trim();
+    if (!headerRe.test(s)) return;
+    const frac = 1 - (item.transform[5] / pageH);
+    const score = nearTop == null ? frac : Math.abs(frac - nearTop);
+    if (score < bestScore) { bestScore = score; best = item; }
+  });
+  if (!best) return;
+  const tx = best.transform;
+  const pt = viewport.convertToViewportPoint(tx[4], tx[5]);
+  const scale = viewport.scale || 1;
+  const w = (best.width || 0) * scale;
+  const h = Math.abs(tx[3] || 14) * scale;
+  ctx.save();
+  ctx.fillStyle = '#e10600';
+  ctx.font = `700 ${Math.max(12, h * 0.92)}px Helvetica, Arial, sans-serif`;
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText(' - Key Change to ' + tagText, pt[0] + w + 8, pt[1]);
+  ctx.restore();
+}
+
+async function paintTransposedChords(page, ctx, viewport, songId, pageIndex, forcedTarget, tagText, nearTop) {
   const slideEarly = (app.slides || []).find(s => s.songId === songId);
   if (slideEarly && !slideEarly.originalKey && slideEarly.arrSourceKey)
     slideEarly.originalKey = slideEarly.arrSourceKey;
   const target = forcedTarget || targetKeyForPage(songId, pageIndex);
-  if (!target) return '';
+  const autoTag = tagText || keyChangeLabelForPage(songId, pageIndex);
+  if (!target && !autoTag) return '';
   let tc;
   try { tc = await page.getTextContent(); } catch { return ''; }
   const items = (tc.items || []).filter(it => it && it.str && it.transform);
@@ -3683,9 +3720,15 @@ async function paintTransposedChords(page, ctx, viewport, songId, pageIndex, for
     if (m) { source = normalizeChartKey(m[1]); break; }
   }
   if (slide && source) slide.originalKey = source;
-  if (!source || source === target) return source;
+  if (!source || source === target) {
+    if (autoTag) drawKeyChangeTag(page, items, ctx, viewport, autoTag, nearTop);
+    return source;
+  }
   const steps = (CHART_KEY_INDEX[target] - CHART_KEY_INDEX[source] + 12) % 12;
-  if (!steps) return source;
+  if (!steps) {
+    if (autoTag) drawKeyChangeTag(page, items, ctx, viewport, autoTag, nearTop);
+    return source;
+  }
 
   function boxOf(item) {
     const tx = item.transform;
@@ -3800,6 +3843,7 @@ async function paintTransposedChords(page, ctx, viewport, songId, pageIndex, for
     }
   });
   ctx.restore();
+  if (autoTag) drawKeyChangeTag(page, items, ctx, viewport, autoTag, nearTop);
   return source;
 }
 
@@ -8201,9 +8245,9 @@ function arrMakeCropEl(crop, src) {
   return wrap;
 }
 
-async function arrTransposedPageURL(pageIndex, targetKey) {
+async function arrTransposedPageURL(pageIndex, targetKey, tagText, nearTop) {
   arrState.transposedPages = arrState.transposedPages || {};
-  const cacheKey = pageIndex + '|' + targetKey;
+  const cacheKey = pageIndex + '|' + (targetKey || '') + '|' + (tagText || '') + '|' + (nearTop == null ? '' : Math.round(nearTop * 100));
   if (arrState.transposedPages[cacheKey]) return arrState.transposedPages[cacheKey];
   const page = await arrState.pdfDoc.getPage(pageIndex + 1);
   const bodyW = document.getElementById('arrange-body').clientWidth || window.innerWidth;
@@ -8217,7 +8261,7 @@ async function arrTransposedPageURL(pageIndex, targetKey) {
   canvas.height = vp.height;
   const ctx = canvas.getContext('2d');
   await page.render({ canvasContext: ctx, viewport: vp }).promise;
-  await paintTransposedChords(page, ctx, vp, arrState.songId, pageIndex, targetKey);
+  await paintTransposedChords(page, ctx, vp, arrState.songId, pageIndex, targetKey || arrSongKey(), tagText || '', nearTop);
   const url = canvas.toDataURL('image/jpeg', 0.82);
   canvas.width = canvas.height = 0;
   arrState.transposedPages[cacheKey] = url;
@@ -8241,11 +8285,16 @@ async function arrRenderPreview(previewEl, arrangement) {
     const lbl = document.createElement('div');
     lbl.className = 'arr-preview-section-label';
     lbl.innerHTML = esc(sec.name) + (markNext ? `<span class="arr-key-tag"> - Key Change to ${esc(markNext)}</span>` : '');
-    if (markNext) markNext = '';
+    const stamp = markNext || '';
+    markNext = '';
     previewEl.appendChild(lbl);
     const useKey = activeKey && activeKey !== songKey ? activeKey : '';
-    for (const crop of arrGetSectionCrops(sec)) {
-      const src = useKey ? await arrTransposedPageURL(crop.pageIndex, useKey) : null;
+    const crops = arrGetSectionCrops(sec);
+    for (let c = 0; c < crops.length; c++) {
+      const crop = crops[c];
+      const src = (useKey || (stamp && c === 0))
+        ? await arrTransposedPageURL(crop.pageIndex, useKey || songKey, c === 0 ? stamp : '', crop.topY)
+        : null;
       previewEl.appendChild(arrMakeCropEl(crop, src));
     }
   }

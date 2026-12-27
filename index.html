@@ -1651,19 +1651,43 @@
     .song-row-name { font-size:19px; font-weight:500; }
     .song-row-meta { font-size:13px; color:var(--muted); margin-top:3px; }
     .song-row-hit { font-size:13px; color:#f3e7a8; margin-top:3px; line-height:1.35; }
+    .song-search-wrap { position: relative; margin: 8px 0 2px; }
     .song-search-input {
       width: 100%;
       background: var(--bg);
       border: 1.5px solid var(--border);
       border-radius: 12px;
-      padding: 12px 14px;
+      padding: 12px 42px 12px 14px;
       color: var(--text);
       font-size: 17px;
       outline: none;
       font-family: inherit;
-      margin: 8px 0 2px;
+      margin: 0;
     }
     .song-search-input:focus { border-color: var(--accent); }
+    .song-search-input::-webkit-search-cancel-button { display: none; }
+    .song-search-clear {
+      display: none;
+      position: absolute;
+      right: 8px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 28px;
+      height: 28px;
+      border: none;
+      border-radius: 50%;
+      background: var(--border);
+      color: var(--text);
+      font-size: 16px;
+      line-height: 1;
+      cursor: pointer;
+      touch-action: manipulation;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+    }
+    .song-search-wrap.has-text .song-search-clear { display: flex; }
+    .song-search-clear:active { background: var(--press-bg); }
     .song-search-status { font-size: 12px; color: var(--muted); padding: 2px 2px 4px; min-height: 16px; }
     .song-row-actions { display:flex; gap:8px; flex-shrink:0; }
     .song-action-btn { background:none; border:1px solid var(--border); border-radius:8px; color:var(--muted); font-size:16px; padding:6px 10px; cursor:pointer; touch-action:manipulation; }
@@ -2201,7 +2225,7 @@
     <button class="btn-refresh" id="btn-refresh" title="Refresh app">↺</button>
     <button class="btn-fullscreen" id="btn-fs-start" title="Full screen">⛶</button>
   </div>
-  <div class="version-badge">V 4.91</div>
+  <div class="version-badge">V 4.92</div>
 
   <script>
     window.retryHeroPhoto = function(img) {
@@ -2393,8 +2417,11 @@
       </div>
       <div id="setlist-library-wrap">
       <div class="field-label" style="margin-top:8px;">Song Library</div>
-      <input id="setlist-song-search" class="song-search-input" type="search"
-             placeholder="Search title or lyrics…" autocomplete="off" autocorrect="off" spellcheck="false">
+      <div class="song-search-wrap">
+        <input id="setlist-song-search" class="song-search-input" type="search"
+               placeholder="Search title or lyrics…" autocomplete="off" autocorrect="off" spellcheck="false">
+        <button type="button" class="song-search-clear" data-search="setlist-song-search" aria-label="Clear search">✕</button>
+      </div>
       <div id="setlist-song-search-status" class="song-search-status"></div>
       <div id="setlist-alpha-filter" class="sl-alpha-bar"></div>
       <div id="setlist-available-songs" style="border:1.5px solid var(--border);border-radius:12px;max-height:200px;overflow-y:auto;">
@@ -2457,8 +2484,11 @@
   </div>
   <div class="groups-scroll">
     <div style="padding:6px 16px 0;">
-      <input id="song-library-search" class="song-search-input" type="search"
-             placeholder="Search title or lyrics…" autocomplete="off" autocorrect="off" spellcheck="false">
+      <div class="song-search-wrap">
+        <input id="song-library-search" class="song-search-input" type="search"
+               placeholder="Search title or lyrics…" autocomplete="off" autocorrect="off" spellcheck="false">
+        <button type="button" class="song-search-clear" data-search="song-library-search" aria-label="Clear search">✕</button>
+      </div>
       <div id="song-library-search-status" class="song-search-status"></div>
       <div id="song-library-alpha-filter" class="sl-alpha-bar"></div>
     </div>
@@ -7558,6 +7588,7 @@ function openSongLibrary(gid, isAdmin) {
   songLibrarySearchQuery = '';
   const searchInp = document.getElementById('song-library-search');
   if (searchInp) searchInp.value = '';
+  syncSongSearchClear(searchInp);
   loadSongLibrary(gid, isAdmin);
 }
 
@@ -8935,13 +8966,32 @@ document.getElementById('btn-song-library-back').addEventListener('click', () =>
   document.getElementById('song-library-screen').classList.remove('active');
   document.getElementById('group-detail-screen').classList.add('active');
 });
+function syncSongSearchClear(input) {
+  const wrap = input && input.closest('.song-search-wrap');
+  if (wrap) wrap.classList.toggle('has-text', !!(input.value || '').length);
+}
+function clearSongSearchInput(input) {
+  if (!input) return;
+  input.value = '';
+  syncSongSearchClear(input);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.focus();
+}
 document.getElementById('song-library-search').addEventListener('input', e => {
   songLibrarySearchQuery = e.target.value || '';
+  syncSongSearchClear(e.target);
   applySongLibraryFilters();
 });
 document.getElementById('setlist-song-search').addEventListener('input', e => {
   setlistSongSearchQuery = e.target.value || '';
+  syncSongSearchClear(e.target);
   renderAvailableSongs();
+});
+document.querySelectorAll('.song-search-clear').forEach(btn => {
+  btn.addEventListener('click', e => {
+    e.preventDefault();
+    clearSongSearchInput(document.getElementById(btn.dataset.search));
+  });
 });
 document.getElementById('btn-export-songs').addEventListener('click', () => {
   if (!currentGroupId) return;
@@ -10062,6 +10112,7 @@ async function openEditSetlistModal(setlistId, sl = {}, opts = {}) {
   setlistSongSearchQuery = '';
   const setlistSearch = document.getElementById('setlist-song-search');
   if (setlistSearch) setlistSearch.value = '';
+  syncSongSearchClear(setlistSearch);
   const singersOnly = !!(opts && opts.singersOnly);
   const modal = document.getElementById('create-setlist-modal');
   modal.dataset.setlistId = setlistId;
@@ -10124,6 +10175,7 @@ async function openCreateSetlistModal() {
   setlistSongSearchQuery = '';
   const setlistSearch = document.getElementById('setlist-song-search');
   if (setlistSearch) setlistSearch.value = '';
+  syncSongSearchClear(setlistSearch);
   initAlphaFilter();
   setSetlistBuilderSingersOnly(false);
   document.getElementById('create-setlist-title').textContent = 'New Setlist 🎶';

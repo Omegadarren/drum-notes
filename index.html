@@ -387,6 +387,13 @@
       position: relative;
     }
     #viewer.active { display: flex; }
+    #viewer.keyboard-pin {
+      position: fixed;
+      left: 0;
+      right: 0;
+      width: 100%;
+      z-index: 20;
+    }
 
     .vhdr {
       height: calc(var(--hdr) + var(--sat));
@@ -2194,7 +2201,7 @@
     <button class="btn-refresh" id="btn-refresh" title="Refresh app">↺</button>
     <button class="btn-fullscreen" id="btn-fs-start" title="Full screen">⛶</button>
   </div>
-  <div class="version-badge">V 4.89</div>
+  <div class="version-badge">V 4.90</div>
 
   <img class="hero-photo"
        src="band-hero.jpg"
@@ -4278,6 +4285,7 @@ async function openSession(s) {
 async function launchViewer(session) {
   document.getElementById('start-screen').style.display = 'none';
   document.getElementById('viewer').classList.add('active');
+  resetPagePan();
 
   app.pages      = [];
   app.pendingAnn = null;
@@ -4765,6 +4773,65 @@ function doubleTapAt(cx, cy) {
 }
 
 // ─────────────────── Annotation input UI ─────────────────
+let _annVvHandler = null;
+function resetPagePan() {
+  window.scrollTo(0, 0);
+  if (document.documentElement) document.documentElement.scrollTop = 0;
+  if (document.body) document.body.scrollTop = 0;
+}
+function pinViewerToVisualViewport() {
+  const viewer = document.getElementById('viewer');
+  const vv = window.visualViewport;
+  resetPagePan();
+  if (!viewer || !vv) return;
+  viewer.classList.add('keyboard-pin');
+  viewer.style.top = vv.offsetTop + 'px';
+  viewer.style.height = vv.height + 'px';
+}
+function startAnnKeyboardPin() {
+  pinViewerToVisualViewport();
+  if (_annVvHandler) return;
+  _annVvHandler = () => pinViewerToVisualViewport();
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', _annVvHandler);
+    window.visualViewport.addEventListener('scroll', _annVvHandler);
+  }
+  window.addEventListener('scroll', _annVvHandler);
+}
+function stopAnnKeyboardPin() {
+  if (_annVvHandler) {
+    if (window.visualViewport) {
+      window.visualViewport.removeEventListener('resize', _annVvHandler);
+      window.visualViewport.removeEventListener('scroll', _annVvHandler);
+    }
+    window.removeEventListener('scroll', _annVvHandler);
+    _annVvHandler = null;
+  }
+  const viewer = document.getElementById('viewer');
+  if (viewer) {
+    viewer.classList.remove('keyboard-pin');
+    viewer.style.top = '';
+    viewer.style.height = '';
+  }
+  resetPagePan();
+  [50, 180, 400, 700].forEach(ms => setTimeout(resetPagePan, ms));
+}
+function scrollAnnWrapIntoSlide(wrap) {
+  const slide = wrap && wrap.closest('.song-slide');
+  if (!slide || !wrap) { resetPagePan(); return; }
+  const slideRect = slide.getBoundingClientRect();
+  const wrapRect = wrap.getBoundingClientRect();
+  const vv = window.visualViewport;
+  const visibleTop = vv ? vv.offsetTop : 0;
+  const visibleBottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+  const margin = 18;
+  if (wrapRect.bottom > visibleBottom - margin) {
+    slide.scrollTop += wrapRect.bottom - (visibleBottom - margin);
+  } else if (wrapRect.top < Math.max(slideRect.top, visibleTop) + margin) {
+    slide.scrollTop -= (Math.max(slideRect.top, visibleTop) + margin) - wrapRect.top;
+  }
+  resetPagePan();
+}
 function showAnnInput(annLayer, pageIdx, xPct, yPct) {
   if (app.pendingAnn) return;
 
@@ -4811,16 +4878,21 @@ function showAnnInput(annLayer, pageIdx, xPct, yPct) {
   app.pendingAnn = { wrap, input, annLayer, pageIdx, xPct, yPct };
   setChip('edit');
 
-  // Focus triggers iOS keyboard; scroll input into view after keyboard appears
+  // Focus opens the iPad keyboard. Keep Safari from panning the page
+  // and only scroll the song itself if the note field is covered.
+  startAnnKeyboardPin();
   requestAnimationFrame(() => {
-    input.focus();
+    try { input.focus({ preventScroll: true }); } catch { input.focus(); }
     // Pre-fill after focus so iOS doesn't clear the value
     if (app.copiedAnn) {
       input.value   = app.copiedAnn;
       app.copiedAnn = null;
       input.select();
     }
-    const scrollTimer = setTimeout(() => wrap.scrollIntoView({ behavior: 'smooth', block: 'center' }), 350);
+    const scrollTimer = setTimeout(() => {
+      pinViewerToVisualViewport();
+      scrollAnnWrapIntoSlide(wrap);
+    }, 350);
     if (app.pendingAnn) app.pendingAnn.scrollTimer = scrollTimer;
   });
 
@@ -4851,6 +4923,7 @@ function commitAnn() {
   annLayer.style.pointerEvents = '';
   app.pendingAnn = null;
   setChip('scroll');
+  stopAnnKeyboardPin();
   const restoreScroll = () => { if (scrollEl) scrollEl.scrollTop = savedTop; };
   requestAnimationFrame(restoreScroll);
   setTimeout(restoreScroll, 150);    // backup: iOS keyboard dismissal fires asynchronously
@@ -4880,6 +4953,7 @@ function cancelAnn() {
   annLayer.style.pointerEvents = '';
   app.pendingAnn = null;
   setChip('scroll');
+  stopAnnKeyboardPin();
   const restoreScroll = () => { if (scrollEl) scrollEl.scrollTop = savedTop; };
   requestAnimationFrame(restoreScroll);
   setTimeout(restoreScroll, 150);    // backup: iOS keyboard dismissal fires asynchronously

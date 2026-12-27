@@ -1641,7 +1641,7 @@
     .song-row-info { flex:1; min-width:0; }
     .song-row-name { font-size:19px; font-weight:500; }
     .song-row-meta { font-size:13px; color:var(--muted); margin-top:3px; }
-    .song-row-hit { font-size:13px; color:var(--muted); margin-top:3px; line-height:1.35; }
+    .song-row-hit { font-size:13px; color:#f3e7a8; margin-top:3px; line-height:1.35; }
     .song-search-input {
       width: 100%;
       background: var(--bg);
@@ -2192,7 +2192,7 @@
     <button class="btn-refresh" id="btn-refresh" title="Refresh app">↺</button>
     <button class="btn-fullscreen" id="btn-fs-start" title="Full screen">⛶</button>
   </div>
-  <div class="version-badge">V 4.87</div>
+  <div class="version-badge">V 4.88</div>
 
   <img class="hero-photo"
        src="band-hero.jpg"
@@ -4252,6 +4252,7 @@ function renderStart() {
 
 // ─────────────────── Open existing session ───────────────
 async function openSession(s) {
+  chartFindQuery = '';
   app.currentId = s.id;
   setLoading(true, 'Opening session…');
   await launchViewer(s);
@@ -4673,6 +4674,7 @@ async function renderPages(container, pdfDoc, songId, renderGen) {
       return;
     }
     try { await paintTransposedChords(page, ctx, vp, songId, p - 1); } catch (err) { console.warn('key change', err); }
+    try { await highlightChartSearch(page, ctx, vp, chartFindQuery); } catch (err) { console.warn('search highlight', err); }
     initLassoLayer(pageRec);
   }
 }
@@ -7047,6 +7049,7 @@ async function showPlayedSongs(gid) {
 }
 
 async function openGroupSetlist(setlistId, sl) {
+  chartFindQuery = '';
   // ── New format: songIds array ──────────────────────────
   if (sl.songIds && sl.songIds.length) {
     setLoading(true, 'Loading setlist…', true);
@@ -7683,6 +7686,7 @@ async function exportSongLibraryToExcel(gid) {
 }
 
 async function openLibrarySong(songId, song) {
+  chartFindQuery = songSearchTerms(songLibrarySearchQuery).length ? songLibrarySearchQuery : '';
   setLoading(true, 'Opening song…');
   try {
     let pdfData   = null;
@@ -9576,13 +9580,98 @@ let songLibraryAlphaFilter = '';  // '' = no filter, 'A'–'Z' = filtered
 let songLibrarySearchQuery = '';
 let setlistSongSearchQuery = '';
 let _songSearchText = {};
+let _songSearchReady = {};
 let _songSearchIndexGen = 0;
 
+let chartFindQuery = '';
 function searchCacheKey(gid, songId) {
-  return `searchtext_${gid}_${songId}`;
+  return `searchtext_v2_${gid}_${songId}`;
 }
 function cleanSongSearchText(text) {
-  return String(text || '').replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return String(text || '')
+    .replace(/[\u0000-\u0009\u000b\u000c\u000e-\u001f]+/g, ' ')
+    .replace(/[^\S\n]+/g, ' ')
+    .replace(/\n+/g, '\n')
+    .trim();
+}
+function isSearchChordToken(token) {
+  const t = String(token || '').replace(/^[|({\[]+|[)|}\]:.,]+$/g, '').replace(/[()]/g, '');
+  if (!t) return true;
+  if (CHORD_TOKEN.test(t)) return true;
+  return /^(N\.?C\.?|n\.c\.)$/i.test(t);
+}
+function isChordLine(line) {
+  const tokens = String(line || '').split(/\s+/).filter(Boolean);
+  if (!tokens.length) return true;
+  const chords = tokens.filter(isSearchChordToken).length;
+  return chords >= Math.max(1, Math.ceil(tokens.length * 0.6));
+}
+function lyricLinesFromItems(items) {
+  const rows = [];
+  (items || []).forEach(item => {
+    const str = String(item && item.str || '').replace(/[\u0000-\u001f]+/g, '');
+    if (!str.trim() || !item.transform) return;
+    const y = item.transform[5];
+    const x = item.transform[4];
+    const h = Math.abs(item.transform[3]) || item.height || 10;
+    let row = rows.find(r => Math.abs(r.y - y) < Math.max(2, h * 0.35));
+    if (!row) { row = { y, items: [] }; rows.push(row); }
+    row.items.push({ str, x, w: item.width || 0 });
+  });
+  rows.sort((a, b) => b.y - a.y);
+  const lines = [];
+  rows.forEach(row => {
+    row.items.sort((a, b) => a.x - b.x);
+    let text = '';
+    let end = -1e9;
+    row.items.forEach(it => {
+      if (text && it.x - end > 1.2) text += ' ';
+      text += it.str;
+      end = it.x + (it.w || 0);
+    });
+    const lyric = text.replace(/\s+/g, ' ').trim();
+    if (!lyric || !/[a-z]/i.test(lyric) || isChordLine(lyric)) return;
+    if (/^key\s*[-–]/i.test(lyric)) return;
+    if (/^(verse|chorus|bridge|tag|intro|outro|ending|pre[\s-]*chorus|instrumental|vamp|interlude|refrain|hook)\b/i.test(lyric)) return;
+    lines.push(lyric);
+  });
+  return lines;
+}
+function pdfTextBox(item, viewport) {
+  const tx = pdfjsLib.Util.transform(viewport.transform, item.transform);
+  const h = Math.hypot(tx[2], tx[3]) || item.height || 12;
+  const w = (item.width || 0) * (viewport.scale || 1);
+  return { x: tx[4], y: tx[5] - h, w: Math.max(w, 6), h: h * 1.2 };
+}
+async function highlightChartSearch(page, ctx, viewport, query) {
+  const terms = songSearchTerms(query).filter(t => t.length >= 2);
+  if (!terms.length) return false;
+  let tc;
+  try { tc = await page.getTextContent(); } catch { return false; }
+  let found = false;
+  ctx.save();
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.fillStyle = '#ffe14a';
+  (tc.items || []).forEach(item => {
+    if (!item || !item.str || !item.transform) return;
+    const raw = String(item.str);
+    if (isSearchChordToken(raw.trim())) return;
+    const lower = raw.toLowerCase();
+    const box = pdfTextBox(item, viewport);
+    const charW = raw.length ? box.w / raw.length : box.w;
+    terms.forEach(term => {
+      let from = 0;
+      while (from < lower.length) {
+        const at = lower.indexOf(term, from);
+        if (at < 0) break;
+        ctx.fillRect(box.x + charW * at - 1, box.y - 1, charW * term.length + 2, box.h + 2);
+        found = true;
+        from = at + term.length;
+      }
+    });
+  });
+  ctx.restore();
+  return found;
 }
 function normalizeSongSearch(text) {
   return cleanSongSearchText(text).toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -9596,22 +9685,20 @@ function songMatchesSearch(name, lyrics, query) {
   const hay = normalizeSongSearch(`${name || ''} ${lyrics || ''}`);
   return terms.every(term => hay.includes(term));
 }
-function lyricSearchSnippet(lyrics, query) {
+function lyricSearchSnippet(lyrics, query, name) {
   const raw = cleanSongSearchText(lyrics);
   if (!raw) return '';
   const terms = songSearchTerms(query);
   if (!terms.length) return '';
-  const lower = raw.toLowerCase();
-  let idx = -1;
-  let hit = '';
-  terms.forEach(term => {
-    const at = lower.indexOf(term);
-    if (at >= 0 && (idx < 0 || at < idx)) { idx = at; hit = term; }
+  const lines = raw.split('\n').map(s => s.trim()).filter(Boolean);
+  const hits = lines.filter(line => songMatchesSearch('', line, query));
+  if (!hits.length) return '';
+  const title = normalizeSongSearch(name || '');
+  const lyricHit = hits.find(line => {
+    const n = normalizeSongSearch(line);
+    return n && title && !title.includes(n);
   });
-  if (idx < 0) return '';
-  const start = Math.max(0, idx - 28);
-  const end = Math.min(raw.length, idx + hit.length + 42);
-  return `${start > 0 ? '…' : ''}${raw.slice(start, end).trim()}${end < raw.length ? '…' : ''}`;
+  return lyricHit || hits[0];
 }
 function setSongSearchStatus(text) {
   ['song-library-search-status', 'setlist-song-search-status'].forEach(id => {
@@ -9621,10 +9708,12 @@ function setSongSearchStatus(text) {
 }
 async function clearSongSearchText(gid, songId) {
   delete _songSearchText[songId];
+  delete _songSearchReady[songId];
   try { await idbDelete(IDB_SETTINGS, searchCacheKey(gid, songId)); } catch {}
   try {
     await db.collection('groups').doc(gid).collection('songs').doc(songId).update({
-      searchText: firebase.firestore.FieldValue.delete()
+      searchText: firebase.firestore.FieldValue.delete(),
+      lyricText: firebase.firestore.FieldValue.delete()
     });
   } catch {}
 }
@@ -9651,44 +9740,52 @@ async function pdfBytesForSearch(gid, song) {
 async function extractPdfSearchText(pdfData) {
   const bytes = pdfData instanceof ArrayBuffer ? pdfData.slice(0) : pdfData;
   const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(bytes) }).promise;
-  const parts = [];
+  const lines = [];
   try {
     for (let n = 1; n <= pdf.numPages; n++) {
       const page = await pdf.getPage(n);
       const tc = await page.getTextContent();
-      parts.push((tc.items || []).map(item => item.str).join(' '));
+      lines.push(...lyricLinesFromItems(tc.items || []));
     }
   } finally {
     try { pdf.destroy(); } catch {}
   }
-  return parts.join(' ').replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return lines.join('\n');
 }
 async function loadSongSearchText(gid, song) {
-  if (_songSearchText[song.id]) return _songSearchText[song.id];
-  if (song.searchText) {
-    _songSearchText[song.id] = cleanSongSearchText(song.searchText);
+  if (_songSearchReady[song.id] && _songSearchText[song.id]) return _songSearchText[song.id];
+  if (song.lyricText) {
+    _songSearchText[song.id] = cleanSongSearchText(song.lyricText);
+    _songSearchReady[song.id] = true;
     return _songSearchText[song.id];
   }
   try {
     const cached = await idbGet(IDB_SETTINGS, searchCacheKey(gid, song.id));
     if (cached && cached.text) {
       _songSearchText[song.id] = cleanSongSearchText(cached.text);
+      _songSearchReady[song.id] = true;
       return _songSearchText[song.id];
     }
   } catch {}
+  if (_songSearchText[song.id]) return _songSearchText[song.id];
+  if (song.searchText) {
+    _songSearchText[song.id] = cleanSongSearchText(song.searchText);
+    return _songSearchText[song.id];
+  }
   return '';
 }
 async function indexOneSongLyrics(gid, song) {
   const existing = await loadSongSearchText(gid, song);
-  if (existing) return existing;
+  if (_songSearchReady[song.id] && existing) return existing;
   const pdfData = await pdfBytesForSearch(gid, song);
   if (!pdfData) return '';
   const text = await extractPdfSearchText(pdfData);
   if (!text) return '';
   _songSearchText[song.id] = text;
+  _songSearchReady[song.id] = true;
   try { await idbPut(IDB_SETTINGS, searchCacheKey(gid, song.id), { text, cachedAt: Date.now() }); } catch {}
   try {
-    await db.collection('groups').doc(gid).collection('songs').doc(song.id).update({ searchText: text });
+    await db.collection('groups').doc(gid).collection('songs').doc(song.id).update({ searchText: text, lyricText: text });
   } catch {}
   return text;
 }
@@ -9698,6 +9795,11 @@ async function indexGroupSongLyrics(gid, songs) {
   if (!list.length) { setSongSearchStatus(''); return; }
   let done = 0;
   setSongSearchStatus(`Reading lyrics… 0 of ${list.length}`);
+  for (const song of list) {
+    try { await loadSongSearchText(gid, song); } catch {}
+  }
+  applySongLibraryFilters();
+  renderAvailableSongs();
   const queue = list.slice();
   const workers = Array.from({ length: Math.min(3, queue.length) }, async () => {
     while (queue.length && gen === _songSearchIndexGen) {
@@ -9726,8 +9828,7 @@ function applySongLibraryFilters() {
     const searchOk = songMatchesSearch(name, lyrics, query);
     row.style.display = alphaOk && searchOk ? '' : 'none';
     let hit = row.querySelector('.song-row-hit');
-    const titleHit = songSearchTerms(query).every(term => normalizeSongSearch(name).includes(term));
-    const snippet = searching && searchOk && !titleHit ? lyricSearchSnippet(lyrics, query) : '';
+    const snippet = searching && searchOk ? lyricSearchSnippet(lyrics, query, name) : '';
     if (snippet) {
       if (!hit) {
         hit = document.createElement('div');
@@ -9828,9 +9929,8 @@ function renderAvailableSongs() {
   filtered.forEach(({ id, name }) => {
     const row = document.createElement('div');
     row.className = 'sl-available-row';
-    const snippet = lyricSearchSnippet(_songSearchText[id] || '', setlistSongSearchQuery);
-    const titleHit = songSearchTerms(setlistSongSearchQuery).every(term => normalizeSongSearch(name).includes(term));
-    row.innerHTML = `<span>${esc(name)}${snippet && !titleHit ? `<div class="song-row-hit">${esc(snippet)}</div>` : ''}</span><button class="sl-add-btn">＋</button>`;
+    const snippet = lyricSearchSnippet(_songSearchText[id] || '', setlistSongSearchQuery, name);
+    row.innerHTML = `<span>${esc(name)}${snippet ? `<div class="song-row-hit">${esc(snippet)}</div>` : ''}</span><button class="sl-add-btn">＋</button>`;
     row.querySelector('.sl-add-btn').addEventListener('click', evt => {
       evt.stopPropagation();
       addSongToSetlist(id, name);
@@ -9939,7 +10039,7 @@ async function loadSetlistBuilderLibrary() {
       const data = doc.data();
       indexSongs.push({ id: doc.id, ...data });
       if (isLegacySong(data)) return;
-      setlistLibrarySongs.push({ id: doc.id, name: data.name, searchText: data.searchText || '' });
+      setlistLibrarySongs.push({ id: doc.id, name: data.name, searchText: data.lyricText || data.searchText || '' });
     });
     renderAvailableSongs();
     indexGroupSongLyrics(currentGroupId, indexSongs);

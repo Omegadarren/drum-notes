@@ -2201,12 +2201,24 @@
     <button class="btn-refresh" id="btn-refresh" title="Refresh app">↺</button>
     <button class="btn-fullscreen" id="btn-fs-start" title="Full screen">⛶</button>
   </div>
-  <div class="version-badge">V 4.90</div>
+  <div class="version-badge">V 4.91</div>
 
+  <script>
+    window.retryHeroPhoto = function(img) {
+      if (!img) return;
+      const tries = Number(img.dataset.retry || '0') + 1;
+      img.dataset.retry = String(tries);
+      if (tries <= 3) {
+        setTimeout(() => { img.src = 'band-hero.jpg?r=' + Date.now(); }, 250 * tries);
+        return;
+      }
+      img.outerHTML = '<div class="app-icon">🥁</div>';
+    };
+  </script>
   <img class="hero-photo"
        src="band-hero.jpg"
        alt="Todd Sucherman performing live"
-       onerror="this.outerHTML='<div class=&quot;app-icon&quot;>🥁</div>'">
+       onerror="window.retryHeroPhoto(this)">
   <div class="app-name">BandNotes</div>
   <div class="app-sub">Sheet music annotations for your band</div>
 

@@ -1630,6 +1630,8 @@
     .setlist-row-info { flex: 1; min-width: 0; }
     .setlist-row-name { font-size: 19px; font-weight: 500; }
     .setlist-row-meta { font-size: 13px; color: var(--muted); margin-top: 3px; }
+    #add-to-setlist-list { max-height: min(52vh, 420px); overflow-y: auto; }
+    #add-to-setlist-list .setlist-row { margin-bottom: 8px; }
 
     /* Song Library screen */
     #song-library-screen { display:none; position:fixed; inset:0; background:var(--bg); z-index:120; flex-direction:column; }
@@ -2192,7 +2194,7 @@
     <button class="btn-refresh" id="btn-refresh" title="Refresh app">↺</button>
     <button class="btn-fullscreen" id="btn-fs-start" title="Full screen">⛶</button>
   </div>
-  <div class="version-badge">V 4.88</div>
+  <div class="version-badge">V 4.89</div>
 
   <img class="hero-photo"
        src="band-hero.jpg"
@@ -2594,6 +2596,18 @@
   </div>
 </div>
 
+<!-- ==================== ADD SONG TO SETLIST PICKER ==================== -->
+<div class="modal-bg" id="add-to-setlist-modal">
+  <div class="modal-box" style="max-height:90vh;overflow:hidden;gap:16px;">
+    <div class="modal-title">Add to setlist</div>
+    <div id="add-to-setlist-song" style="color:var(--muted);font-size:15px;line-height:1.4;"></div>
+    <div id="add-to-setlist-list"></div>
+    <div class="modal-actions">
+      <button class="btn-ghost" id="btn-add-to-setlist-cancel">Cancel</button>
+    </div>
+  </div>
+</div>
+
 <!-- ==================== DUPLICATE SETLIST MODAL ==================== -->
 <!-- ==================== GENERIC CONFIRM MODAL ==================== -->
 <div class="modal-bg" id="confirm-modal">
@@ -2683,6 +2697,7 @@
   <div class="dropdown-menu" id="dropdown">
     <div class="dropdown-item" id="mi-share-notes">👥&nbsp; Share notes</div>
     <div class="dropdown-item" id="mi-note-style">✎&nbsp; Note style</div>
+    <div class="dropdown-item" id="mi-add-to-setlist" style="display:none;">➕&nbsp; Add to setlist</div>
     <div class="dropdown-item" id="mi-reorder" style="display:none;">✏️&nbsp; Edit setlist</div>
     <div class="dropdown-item" id="mi-capo">🎸&nbsp; Capo</div>
     <div class="dropdown-item" id="mi-print-pdf">📄&nbsp; Print to PDF</div>
@@ -5845,6 +5860,8 @@ document.getElementById('btn-menu').addEventListener('click', e => {
   const s = currentSession();
   const canEditSetlist = s && s.groupId && s.setlistId && canManageGroup(s.groupId);
   document.getElementById('mi-reorder').style.display = canEditSetlist ? '' : 'none';
+  const canAddToSetlist = s && s.groupId && currentViewerSong() && canManageGroup(s.groupId);
+  document.getElementById('mi-add-to-setlist').style.display = canAddToSetlist ? '' : 'none';
   const capoItem = document.getElementById('mi-capo');
   if (capoItem) capoItem.innerHTML = capoFret() ? `🎸&nbsp; Capo · ${capoFret()}` : '🎸&nbsp; Capo · Off';
   document.getElementById('dropdown').classList.toggle('open');
@@ -5877,6 +5894,13 @@ document.getElementById('mi-reorder').addEventListener('click', () => {
   if (!s || !s.setlistId) return;
   document.getElementById('create-setlist-modal').dataset.fromViewer = '1';
   openEditSetlistModal(s.setlistId, { name: s.name, songIds: s.songIds || s.songPdfs.map(sp => sp.songId), singerBySong: s.singerBySong || {}, keyBySong: s.keyBySong || {} });
+});
+document.getElementById('mi-add-to-setlist').addEventListener('click', () => {
+  closeDropdown();
+  openAddToSetlistPicker();
+});
+document.getElementById('btn-add-to-setlist-cancel').addEventListener('click', () => {
+  document.getElementById('add-to-setlist-modal').classList.remove('open');
 });
 
 // ─────────────────── UI helpers ──────────────────────────
@@ -10063,6 +10087,72 @@ function addSongToSetlist(songId, songName) {
     initAlphaFilter();
     renderAvailableSongs();
   }
+}
+
+function currentViewerSong() {
+  const s = currentSession();
+  if (!s) return null;
+  const slide = (app.slides || [])[app.slideIdx];
+  const songId = (slide && slide.songId) || (s.songIds && s.songIds[0]) || '';
+  if (!songId) return null;
+  const songName = (slide && slide.songName) || s.name || '';
+  return { id: songId, name: songName };
+}
+
+async function openAddToSetlistPicker() {
+  const song = currentViewerSong();
+  const gid = (currentSession() && currentSession().groupId) || currentGroupId;
+  if (!song || !gid) return;
+  if (!canManageGroup(gid)) {
+    hint('Only admins and worship leaders can edit setlists.', 2500);
+    return;
+  }
+  const modal = document.getElementById('add-to-setlist-modal');
+  const listEl = document.getElementById('add-to-setlist-list');
+  document.getElementById('add-to-setlist-song').textContent = songBaseTitle(song.name) || song.name;
+  listEl.innerHTML = '<div class="groups-empty" style="padding:14px;font-size:15px;">Loading setlists…</div>';
+  modal.classList.add('open');
+  try {
+    const snap = await db.collection('groups').doc(gid).collection('setlists').orderBy('createdAt', 'desc').get();
+    const rows = [];
+    snap.forEach(doc => {
+      const sl = doc.data() || {};
+      if (sl.archived || sl.performed) return;
+      if (!sl.songIds || !sl.songIds.length) return;
+      rows.push({ id: doc.id, sl });
+    });
+    if (!rows.length) {
+      listEl.innerHTML = '<div class="groups-empty" style="padding:14px;font-size:15px;">No open setlists yet. Create one from the group page.</div>';
+      return;
+    }
+    listEl.innerHTML = '';
+    rows.forEach(({ id, sl }) => {
+      const already = sl.songIds.includes(song.id);
+      const count = sl.songIds.length;
+      const row = document.createElement('div');
+      row.className = 'setlist-row';
+      row.innerHTML = `
+        <div class="setlist-row-icon">🎼</div>
+        <div class="setlist-row-info">
+          <div class="setlist-row-name">${esc(sl.name)}</div>
+          <div class="setlist-row-meta">${count} song${count !== 1 ? 's' : ''}${already ? ' · already in this setlist' : ''}</div>
+        </div>
+        <div class="group-row-arrow">›</div>`;
+      row.addEventListener('click', () => addViewerSongToSetlist(id, sl, song));
+      listEl.appendChild(row);
+    });
+  } catch (err) {
+    listEl.innerHTML = '<div class="groups-empty" style="padding:14px;font-size:15px;">Could not load setlists.</div>';
+    console.error(err);
+  }
+}
+
+async function addViewerSongToSetlist(setlistId, sl, song) {
+  document.getElementById('add-to-setlist-modal').classList.remove('open');
+  await openEditSetlistModal(setlistId, sl);
+  addSongToSetlist(song.id, song.name);
+  const box = document.getElementById('setlist-selected-songs');
+  if (box) box.scrollTop = box.scrollHeight;
 }
 
 async function applySetlistDefaultKeys(songs) {

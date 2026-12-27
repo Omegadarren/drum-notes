@@ -2177,7 +2177,7 @@
     <button class="btn-refresh" id="btn-refresh" title="Refresh app">↺</button>
     <button class="btn-fullscreen" id="btn-fs-start" title="Full screen">⛶</button>
   </div>
-  <div class="version-badge">V 4.85</div>
+  <div class="version-badge">V 4.86</div>
 
   <img class="hero-photo"
        src="band-hero.jpg"
@@ -2840,6 +2840,7 @@ async function cacheSetlistMeta(gid, setlistId, name, songIds, extra = {}) {
         uploadedAt:      existing.uploadedAt,
         singerBySong:    existing.singerBySong,
         keyBySong:       existing.keyBySong,
+        songs:           existing.songs,
       }
     : {};
   await idbPut(IDB_META, `${gid}/${setlistId}`, { ...preserved, ...extra, name, songIds, cachedAt: Date.now() });
@@ -3558,6 +3559,36 @@ function singerNameFromSetlist(sl, songId) {
   return assignmentForSong(sl && sl.singerBySong, songId).singerName;
 }
 
+function setlistSongLines(sl) {
+  if (!sl || !sl.songs) return [];
+  return String(sl.songs).split('\n').map(l => l.trim()).filter(Boolean)
+    .map(l => l.replace(/^\d+\.\s*/, ''));
+}
+
+function performedKeyForSong(sl, songId, songName, index) {
+  const stored = normalizeChartKey(sl && sl.keyBySong && songId ? sl.keyBySong[songId] : '');
+  if (stored) return stored;
+  const lines = setlistSongLines(sl);
+  const line = (index != null && lines[index]) ? lines[index] : '';
+  const fromLine = keyFromSongName(line);
+  if (fromLine) return fromLine;
+  return keyFromSongName(songName);
+}
+
+function performedSongLabel(sl, songId, songName, index) {
+  const key = performedKeyForSong(sl, songId, songName, index);
+  const base = songName || setlistSongLines(sl)[index] || songId || '';
+  return key ? songNameInKey(base, key) : base;
+}
+
+function snapshotSongsText(sl, songMap) {
+  const ids = (sl && sl.songIds) || [];
+  return ids.map((sid, i) => {
+    const name = (songMap && songMap[sid]) || setlistSongLines(sl)[i] || sid;
+    return `${i + 1}. ${performedSongLabel(sl, sid, name, i)}`;
+  }).join('\n');
+}
+
 function setlistSongsTooltip(sl) {
   if (!sl || !sl.songs) return '';
   const lines = String(sl.songs).split('\n').map(l => l.trim()).filter(Boolean);
@@ -3565,7 +3596,7 @@ function setlistSongsTooltip(sl) {
   const ids = Array.isArray(sl.songIds) ? sl.songIds : [];
   let assigned = 0;
   const rows = lines.map((line, i) => {
-    const shown = ids[i] ? songNameInKey(line, sl.keyBySong && sl.keyBySong[ids[i]]) : line;
+    const shown = ids[i] ? performedSongLabel(sl, ids[i], line, i) : line;
     const singer = ids[i] ? singerNameFromSetlist(sl, ids[i]) : '';
     if (singer) assigned++;
     const who = ids.length
@@ -3681,13 +3712,84 @@ function keyChoiceForSong(songId) {
   const slide = (app.slides || []).find(s => s.songId === songId);
   return normalizeChartKey(slide && slide.defaultKey);
 }
+function effectiveKeyForSelectedSong(s) {
+  return normalizeChartKey(s && s.key)
+    || normalizeChartKey(s && s.defaultKey)
+    || keyFromSongName(s && s.name);
+}
 function keyBySongFromSelected() {
   const map = {};
   selectedSetlistSongs.forEach(s => {
-    const key = normalizeChartKey(s.key);
+    const key = effectiveKeyForSelectedSong(s);
     if (key) map[s.id] = key;
   });
   return map;
+}
+
+let _lastPlayedKeys = { bySong: {}, bySongSinger: {}, byTitle: {}, byTitleSinger: {} };
+
+function lastPlayedKeyForSong(songId, songName, singerName) {
+  const title = (songBaseTitle(songName) || '').toLowerCase();
+  const singer = (singerName || '').toLowerCase();
+  if (singer) {
+    return normalizeChartKey(_lastPlayedKeys.bySongSinger[songId + '|' + singer])
+      || (title ? normalizeChartKey(_lastPlayedKeys.byTitleSinger[title + '|' + singer]) : '');
+  }
+  return normalizeChartKey(_lastPlayedKeys.bySong[songId])
+    || (title ? normalizeChartKey(_lastPlayedKeys.byTitle[title]) : '')
+    || keyFromSongName(songName);
+}
+
+async function loadLastPlayedKeys(gid) {
+  _lastPlayedKeys = { bySong: {}, bySongSinger: {}, byTitle: {}, byTitleSinger: {} };
+  if (!gid) return;
+  try {
+    const snap = await db.collection('groups').doc(gid).collection('setlists').get();
+    const rows = [];
+    snap.forEach(d => {
+      const sl = d.data();
+      if (sl.performed && sl.songIds && sl.songIds.length) rows.push(sl);
+    });
+    rows.sort((a, b) => (a.performedAt || a.createdAt || 0) - (b.performedAt || b.createdAt || 0));
+    rows.forEach(sl => {
+      const lines = setlistSongLines(sl);
+      (sl.songIds || []).forEach((sid, i) => {
+        const key = performedKeyForSong(sl, sid, lines[i] || '', i);
+        if (!key) return;
+        _lastPlayedKeys.bySong[sid] = key;
+        const title = (songBaseTitle(lines[i] || '') || '').toLowerCase();
+        if (title) _lastPlayedKeys.byTitle[title] = key;
+        const singer = singerNameFromSetlist(sl, sid);
+        if (singer) {
+          _lastPlayedKeys.bySongSinger[sid + '|' + singer.toLowerCase()] = key;
+          if (title) _lastPlayedKeys.byTitleSinger[title + '|' + singer.toLowerCase()] = key;
+        }
+      });
+    });
+  } catch {}
+}
+
+async function snapshotSetlistKeys(gid, sl) {
+  const ids = (sl && sl.songIds) || [];
+  const lines = setlistSongLines(sl);
+  const existing = (sl && sl.keyBySong) || {};
+  const songDocs = {};
+  try {
+    const snap = await db.collection('groups').doc(gid).collection('songs').get();
+    snap.forEach(d => { songDocs[d.id] = d.data() || {}; });
+  } catch {}
+  const map = {};
+  const names = {};
+  ids.forEach((sid, i) => {
+    const song = songDocs[sid] || {};
+    names[sid] = song.name || lines[i] || sid;
+    const key = normalizeChartKey(existing[sid])
+      || keyFromSongName(lines[i])
+      || normalizeChartKey(song.defaultKey)
+      || keyFromSongName(song.name);
+    if (key) map[sid] = key;
+  });
+  return { keyBySong: map, songs: snapshotSongsText({ ...sl, keyBySong: map }, names), names };
 }
 
 function transposeNoteName(name, steps) {
@@ -6290,6 +6392,7 @@ async function loadGroupSetlists(gid) {
           uploadedAt:   sl.uploadedAt   || null,
           singerBySong: sl.singerBySong || {},
           keyBySong:    sl.keyBySong || {},
+          songs:        sl.songs || '',
         });
       }
       const ts = sl.createdAt || sl.uploadedAt || 0;
@@ -6352,10 +6455,20 @@ async function loadGroupSetlists(gid) {
           const doPerform = async () => {
             setLoading(true, nowPerformed ? 'Marking as performed…' : 'Updating…');
             try {
-              await db.collection('groups').doc(currentGroupId).collection('setlists').doc(id).update({
+              const patch = {
                 performed:   nowPerformed,
                 performedAt: nowPerformed ? Date.now() : null,
-              });
+              };
+              let snapKeys = sl.keyBySong || {};
+              let snapSongs = sl.songs || '';
+              if (nowPerformed) {
+                const snap = await snapshotSetlistKeys(currentGroupId, sl);
+                snapKeys = snap.keyBySong;
+                snapSongs = snap.songs || snapSongs;
+                patch.keyBySong = snapKeys;
+                if (snapSongs) patch.songs = snapSongs;
+              }
+              await db.collection('groups').doc(currentGroupId).collection('setlists').doc(id).update(patch);
               // Patch IDB cache so offline stats stay current
               const cached = await getCachedSetlist(currentGroupId, id);
               if (cached) {
@@ -6366,7 +6479,8 @@ async function loadGroupSetlists(gid) {
                   createdAt:    cached.createdAt   || null,
                   uploadedAt:   cached.uploadedAt  || null,
                   singerBySong: cached.singerBySong || sl.singerBySong || {},
-                  keyBySong:    cached.keyBySong || sl.keyBySong || {},
+                  keyBySong:    snapKeys,
+                  songs:        snapSongs || cached.songs || sl.songs || '',
                 });
               }
               setLoading(false);
@@ -6378,7 +6492,7 @@ async function loadGroupSetlists(gid) {
             }
           };
           if (nowPerformed) {
-            showConfirm(`Mark "${sl.name}" as performed?`, 'This logs each song\'s play count.', 'Mark Performed', doPerform, false);
+            showConfirm(`Mark "${sl.name}" as performed?`, 'This logs each song with the singer and key used that day.', 'Mark Performed', doPerform, false);
           } else {
             doPerform();
           }
@@ -6753,9 +6867,10 @@ function renderPlayedSongs() {
       const archiveTag = sl.archived  ? ' <span style="font-size:11px;color:var(--muted);">📦</span>' : '';
       html += `<div class="ps-setlist-hdr">${esc(sl.name)}${perfTag}${archiveTag}<span class="ps-setlist-date">${dateStr}</span></div>`;
       if (sl.songIds && sl.songIds.length) {
-        sl.songIds.forEach(sid => {
+        sl.songIds.forEach((sid, i) => {
           const singer = singerNameFromSetlist(sl, sid);
-          html += `<div class="ps-song-item">${esc(songMap[sid] || sid)}${singer ? `<span class="ps-singer">${esc(singer)}</span>` : ''}</div>`;
+          const label = performedSongLabel(sl, sid, songMap[sid] || sid, i);
+          html += `<div class="ps-song-item">${esc(label)}${singer ? `<span class="ps-singer">${esc(singer)}</span>` : ''}</div>`;
         });
       } else {
         html += `<div class="ps-empty-label">No song list recorded</div>`;
@@ -6770,27 +6885,30 @@ function renderPlayedSongs() {
       if (!sl.songIds || !sl.songIds.length) return;
       const ts = sl.performedAt || sl.createdAt || sl.uploadedAt || 0;
       const dateStr = ts ? new Date(ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
-      sl.songIds.forEach(sid => {
+      sl.songIds.forEach((sid, i) => {
         if (!songAppearances[sid]) { songAppearances[sid] = []; songOrder.push(sid); }
         songAppearances[sid].push({
           name: sl.name, dateStr, performed: !!sl.performed, archived: !!sl.archived,
           singer: singerNameFromSetlist(sl, sid),
+          key: performedKeyForSong(sl, sid, songMap[sid] || '', i),
         });
       });
     });
     const sortedSids = [...new Set(songOrder)].sort((a, b) =>
-      (songMap[a] || a).localeCompare(songMap[b] || b)
+      (songBaseTitle(songMap[a] || a) || songMap[a] || a).localeCompare(songBaseTitle(songMap[b] || b) || songMap[b] || b)
     );
     if (!sortedSids.length) {
       html = '<div class="groups-empty">No songs found in any setlist.</div>';
     } else {
       sortedSids.forEach(sid => {
         const appearances = songAppearances[sid];
-        html += `<div class="ps-setlist-hdr">${esc(songMap[sid] || sid)}<span class="ps-setlist-date">${appearances.length}×</span></div>`;
+        const title = songBaseTitle(songMap[sid] || sid) || songMap[sid] || sid;
+        html += `<div class="ps-setlist-hdr">${esc(title)}<span class="ps-setlist-date">${appearances.length}×</span></div>`;
         appearances.forEach(a => {
           const tags = (a.performed ? ' 🎤' : '') + (a.archived ? ' 📦' : '');
           const singer = a.singer ? `<span class="ps-singer">${esc(a.singer)}</span>` : '';
-          html += `<div class="ps-song-item">${esc(a.name)}${tags}${singer}${a.dateStr ? `<span style="float:right;font-size:11px;opacity:0.55;">${esc(a.dateStr)}</span>` : ''}</div>`;
+          const keyTag = a.key ? ` · ${esc(a.key)}` : '';
+          html += `<div class="ps-song-item">${esc(a.name)}${keyTag}${tags}${singer}${a.dateStr ? `<span style="float:right;font-size:11px;opacity:0.55;">${esc(a.dateStr)}</span>` : ''}</div>`;
         });
       });
     }
@@ -6802,11 +6920,11 @@ function renderPlayedSongs() {
       if (!sl.songIds || !sl.songIds.length) return;
       const ts = sl.performedAt || sl.createdAt || sl.uploadedAt || 0;
       const dateStr = ts ? new Date(ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
-      sl.songIds.forEach(sid => {
+      sl.songIds.forEach((sid, i) => {
         const singer = singerNameFromSetlist(sl, sid) || 'Unassigned';
         if (!bySinger[singer]) bySinger[singer] = [];
         bySinger[singer].push({
-          song: songMap[sid] || sid,
+          song: performedSongLabel(sl, sid, songMap[sid] || sid, i),
           setlist: sl.name,
           dateStr,
           performed: !!sl.performed,
@@ -6864,6 +6982,7 @@ async function showPlayedSongs(gid) {
           uploadedAt:   sl.uploadedAt   || null,
           singerBySong: sl.singerBySong || {},
           keyBySong:    sl.keyBySong || {},
+          songs:        sl.songs || '',
         });
       });
     } catch (fetchErr) {
@@ -7018,6 +7137,7 @@ async function openGroupSetlist(setlistId, sl) {
       cacheSetlistMeta(currentGroupId, setlistId, sl.name, sl.songIds, {
         singerBySong: sl.singerBySong || {},
         keyBySong:    sl.keyBySong || {},
+        songs:        sl.songs || '',
         performed:    sl.performed    || false,
         performedAt:  sl.performedAt  || null,
         archived:     sl.archived     || false,
@@ -7320,10 +7440,15 @@ async function loadSongLibrary(gid, isAdmin) {
       if (sl.performed && sl.songIds) {
         const ts = sl.performedAt || sl.createdAt || sl.uploadedAt || 0;
         const dateStr = ts ? new Date(ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
-        sl.songIds.forEach(sid => {
+        sl.songIds.forEach((sid, i) => {
           playCounts[sid]  = (playCounts[sid]  || 0) + 1;
           if (!playHistory[sid]) playHistory[sid] = [];
-          playHistory[sid].push({ name: sl.name, date: dateStr, singer: singerNameFromSetlist(sl, sid) });
+          playHistory[sid].push({
+            name: sl.name,
+            date: dateStr,
+            singer: singerNameFromSetlist(sl, sid),
+            key: performedKeyForSong(sl, sid, '', i),
+          });
         });
       }
     });
@@ -7384,9 +7509,9 @@ async function loadSongLibrary(gid, isAdmin) {
           const modal    = document.getElementById('song-history-modal');
           const titleEl  = document.getElementById('song-history-title');
           const listEl2  = document.getElementById('song-history-list');
-          titleEl.textContent = `🎤 "${song.name}" — Played ${count}×`;
+          titleEl.textContent = `🎤 "${songBaseTitle(song.name) || song.name}" — Played ${count}×`;
           listEl2.innerHTML = history.map(h =>
-            `<div class="song-history-item"><span>🎼 ${esc(h.name)}${h.singer ? ` · ${esc(h.singer)}` : ''}</span>${h.date ? `<span class="song-history-date">${esc(h.date)}</span>` : ''}</div>`
+            `<div class="song-history-item"><span>🎼 ${esc(h.name)}${h.key ? ` · ${esc(h.key)}` : ''}${h.singer ? ` · ${esc(h.singer)}` : ''}</span>${h.date ? `<span class="song-history-date">${esc(h.date)}</span>` : ''}</div>`
           ).join('');
           modal.classList.add('open');
         });
@@ -9515,6 +9640,7 @@ async function openEditSetlistModal(setlistId, sl = {}, opts = {}) {
   let songIds = sl.songIds || [];
   let singerBySong = sl.singerBySong || {};
   let keyBySong = sl.keyBySong || {};
+  let songsText = sl.songs || '';
   initAlphaFilter();
   setLoading(true, 'Loading songs…');
   try {
@@ -9527,6 +9653,7 @@ async function openEditSetlistModal(setlistId, sl = {}, opts = {}) {
         songIds = data.songIds || songIds;
         singerBySong = data.singerBySong || singerBySong;
         keyBySong = data.keyBySong || keyBySong;
+        songsText = data.songs || songsText;
       }
     } catch {}
     document.getElementById('inp-create-setlist-name').value = name;
@@ -9542,13 +9669,17 @@ async function openEditSetlistModal(setlistId, sl = {}, opts = {}) {
           const match = singers.find(s => s.name.toLowerCase() === singerName.toLowerCase());
           if (match) singerId = match.id;
         }
-        selectedSetlistSongs.push({ id: songId, name: d.data().name, singerId, singerName, key: normalizeChartKey(keyBySong[songId]) });
+        const songIndex = selectedSetlistSongs.length;
+        const inferred = normalizeChartKey(keyBySong[songId])
+          || performedKeyForSong({ songs: songsText, keyBySong }, songId, d.data().name, songIndex);
+        selectedSetlistSongs.push({ id: songId, name: d.data().name, singerId, singerName, key: inferred, defaultKey: d.data().defaultKey || '' });
       }
     }
   } catch (err) { console.error(err); }
   setLoading(false);
   renderSelectedSongs();
   modal.classList.add('open');
+  loadLastPlayedKeys(currentGroupId);
   if (!singersOnly) loadSetlistBuilderLibrary();
   setTimeout(() => {
     const inp = document.getElementById('inp-create-setlist-name');
@@ -9567,6 +9698,7 @@ async function openCreateSetlistModal() {
   await ensureGroupSingers();
   renderSelectedSongs();
   document.getElementById('create-setlist-modal').classList.add('open');
+  loadLastPlayedKeys(currentGroupId);
   loadSetlistBuilderLibrary();
   setTimeout(() => document.getElementById('inp-create-setlist-name').focus(), 120);
 }
@@ -9595,7 +9727,8 @@ function addSongToSetlist(songId, songName) {
     hint('Already in setlist', 1500);
     return;
   }
-  selectedSetlistSongs.push({ id: songId, name: songName, singerId: '', singerName: '', key: '' });
+  const lastKey = lastPlayedKeyForSong(songId, songName, '');
+  selectedSetlistSongs.push({ id: songId, name: songName, singerId: '', singerName: '', key: lastKey });
   renderSelectedSongs();
   // Auto-clear the alpha filter after adding
   if (setlistAlphaFilter) {
@@ -9771,6 +9904,14 @@ function renderSelectedSongs() {
       const match = singers.find(s => s.id === val);
       song.singerId = match ? match.id : '';
       song.singerName = match ? match.name : '';
+      if (song.singerName) {
+        const singerKey = lastPlayedKeyForSong(song.id, song.name, song.singerName);
+        if (singerKey) {
+          song.key = singerKey;
+          song.makeDefault = false;
+          renderSelectedSongs();
+        }
+      }
     });
     container.appendChild(row);
   });
@@ -9794,7 +9935,7 @@ document.getElementById('btn-create-setlist-save').addEventListener('click', asy
   try {
     await applySetlistDefaultKeys(selectedSetlistSongs);
     const songIds = selectedSetlistSongs.map(s => s.id);
-    const songs   = selectedSetlistSongs.map((s, i) => `${i + 1}. ${songNameInKey(s.name, s.key || s.defaultKey)}`).join('\n');
+    const songs   = selectedSetlistSongs.map((s, i) => `${i + 1}. ${songNameInKey(s.name, effectiveKeyForSelectedSong(s))}`).join('\n');
     const singerBySong = singerBySongFromSelected();
     const keyBySong = keyBySongFromSelected();
     if (existingId) {

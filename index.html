@@ -1641,6 +1641,21 @@
     .song-row-info { flex:1; min-width:0; }
     .song-row-name { font-size:19px; font-weight:500; }
     .song-row-meta { font-size:13px; color:var(--muted); margin-top:3px; }
+    .song-row-hit { font-size:13px; color:var(--muted); margin-top:3px; line-height:1.35; }
+    .song-search-input {
+      width: 100%;
+      background: var(--bg);
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      color: var(--text);
+      font-size: 17px;
+      outline: none;
+      font-family: inherit;
+      margin: 8px 0 2px;
+    }
+    .song-search-input:focus { border-color: var(--accent); }
+    .song-search-status { font-size: 12px; color: var(--muted); padding: 2px 2px 4px; min-height: 16px; }
     .song-row-actions { display:flex; gap:8px; flex-shrink:0; }
     .song-action-btn { background:none; border:1px solid var(--border); border-radius:8px; color:var(--muted); font-size:16px; padding:6px 10px; cursor:pointer; touch-action:manipulation; }
 
@@ -2177,7 +2192,7 @@
     <button class="btn-refresh" id="btn-refresh" title="Refresh app">↺</button>
     <button class="btn-fullscreen" id="btn-fs-start" title="Full screen">⛶</button>
   </div>
-  <div class="version-badge">V 4.86</div>
+  <div class="version-badge">V 4.87</div>
 
   <img class="hero-photo"
        src="band-hero.jpg"
@@ -2357,6 +2372,9 @@
       </div>
       <div id="setlist-library-wrap">
       <div class="field-label" style="margin-top:8px;">Song Library</div>
+      <input id="setlist-song-search" class="song-search-input" type="search"
+             placeholder="Search title or lyrics…" autocomplete="off" autocorrect="off" spellcheck="false">
+      <div id="setlist-song-search-status" class="song-search-status"></div>
       <div id="setlist-alpha-filter" class="sl-alpha-bar"></div>
       <div id="setlist-available-songs" style="border:1.5px solid var(--border);border-radius:12px;max-height:200px;overflow-y:auto;">
         <div class="groups-empty" style="padding:14px;font-size:15px;" id="setlist-library-empty">Loading…</div>
@@ -2418,6 +2436,9 @@
   </div>
   <div class="groups-scroll">
     <div style="padding:6px 16px 0;">
+      <input id="song-library-search" class="song-search-input" type="search"
+             placeholder="Search title or lyrics…" autocomplete="off" autocorrect="off" spellcheck="false">
+      <div id="song-library-search-status" class="song-search-status"></div>
       <div id="song-library-alpha-filter" class="sl-alpha-bar"></div>
     </div>
     <div class="groups-section-label">All Songs</div>
@@ -7421,6 +7442,9 @@ function openSongLibrary(gid, isAdmin) {
   document.getElementById('btn-export-songs').style.display = isAdmin ? '' : 'none';
   document.getElementById('group-detail-screen').classList.remove('active');
   document.getElementById('song-library-screen').classList.add('active');
+  songLibrarySearchQuery = '';
+  const searchInp = document.getElementById('song-library-search');
+  if (searchInp) searchInp.value = '';
   loadSongLibrary(gid, isAdmin);
 }
 
@@ -7468,7 +7492,9 @@ async function loadSongLibrary(gid, isAdmin) {
       const history = playHistory[doc.id] || [];
       const row  = document.createElement('div');
       row.className = 'song-row';
+      row.dataset.songId = doc.id;
       row.dataset.alpha = (song.name || '').replace(/^Legacy\s*-\s*/i, '');
+      row.dataset.searchName = song.name || '';
       row.innerHTML = `
         <div class="song-row-icon">🎵</div>
         <div class="song-row-info">
@@ -7590,6 +7616,8 @@ async function loadSongLibrary(gid, isAdmin) {
     // Wire up alpha filter
     songLibraryAlphaFilter = '';
     initSongLibraryAlphaFilter();
+    applySongLibraryFilters();
+    indexGroupSongLyrics(gid, snap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
   } catch (err) {
     listEl.innerHTML = `<div class="groups-empty">Could not load songs.<br><small style="font-size:12px;opacity:0.6">${esc(err.code || err.message || String(err))}</small></div>`;
     console.error(err);
@@ -8793,6 +8821,14 @@ document.getElementById('btn-song-library-back').addEventListener('click', () =>
   document.getElementById('song-library-screen').classList.remove('active');
   document.getElementById('group-detail-screen').classList.add('active');
 });
+document.getElementById('song-library-search').addEventListener('input', e => {
+  songLibrarySearchQuery = e.target.value || '';
+  applySongLibraryFilters();
+});
+document.getElementById('setlist-song-search').addEventListener('input', e => {
+  setlistSongSearchQuery = e.target.value || '';
+  renderAvailableSongs();
+});
 document.getElementById('btn-export-songs').addEventListener('click', () => {
   if (!currentGroupId) return;
   exportSongLibraryToExcel(currentGroupId);
@@ -9295,6 +9331,7 @@ document.getElementById('btn-replace-pdf-confirm').addEventListener('click', asy
     }
     // Bust the IDB PDF cache so everyone gets the new file next time they open it
     await idbDelete(IDB_STORE, `${currentGroupId}/${songId}`);
+    await clearSongSearchText(currentGroupId, songId);
     setLoading(false);
     hint(`✓ PDF for "${song.name}" replaced!`, 3000);
     _replacePdfTarget = null;
@@ -9536,6 +9573,183 @@ let selectedSetlistSongs = [];  // [{ id, name, singerId, singerName }]
 let setlistLibrarySongs  = [];  // [{ id, name }]  — cached from Firestore
 let setlistAlphaFilter   = '';  // '' = no filter, 'A'–'Z' = filtered
 let songLibraryAlphaFilter = '';  // '' = no filter, 'A'–'Z' = filtered
+let songLibrarySearchQuery = '';
+let setlistSongSearchQuery = '';
+let _songSearchText = {};
+let _songSearchIndexGen = 0;
+
+function searchCacheKey(gid, songId) {
+  return `searchtext_${gid}_${songId}`;
+}
+function cleanSongSearchText(text) {
+  return String(text || '').replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function normalizeSongSearch(text) {
+  return cleanSongSearchText(text).toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function songSearchTerms(query) {
+  return normalizeSongSearch(query).split(' ').filter(Boolean);
+}
+function songMatchesSearch(name, lyrics, query) {
+  const terms = songSearchTerms(query);
+  if (!terms.length) return true;
+  const hay = normalizeSongSearch(`${name || ''} ${lyrics || ''}`);
+  return terms.every(term => hay.includes(term));
+}
+function lyricSearchSnippet(lyrics, query) {
+  const raw = cleanSongSearchText(lyrics);
+  if (!raw) return '';
+  const terms = songSearchTerms(query);
+  if (!terms.length) return '';
+  const lower = raw.toLowerCase();
+  let idx = -1;
+  let hit = '';
+  terms.forEach(term => {
+    const at = lower.indexOf(term);
+    if (at >= 0 && (idx < 0 || at < idx)) { idx = at; hit = term; }
+  });
+  if (idx < 0) return '';
+  const start = Math.max(0, idx - 28);
+  const end = Math.min(raw.length, idx + hit.length + 42);
+  return `${start > 0 ? '…' : ''}${raw.slice(start, end).trim()}${end < raw.length ? '…' : ''}`;
+}
+function setSongSearchStatus(text) {
+  ['song-library-search-status', 'setlist-song-search-status'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = text || '';
+  });
+}
+async function clearSongSearchText(gid, songId) {
+  delete _songSearchText[songId];
+  try { await idbDelete(IDB_SETTINGS, searchCacheKey(gid, songId)); } catch {}
+  try {
+    await db.collection('groups').doc(gid).collection('songs').doc(songId).update({
+      searchText: firebase.firestore.FieldValue.delete()
+    });
+  } catch {}
+}
+async function pdfBytesForSearch(gid, song) {
+  const cached = await getCachedSongPdf(gid, song.id);
+  if (cached && cached.pdfData) return cached.pdfData;
+  if (!navigator.onLine || !song.storagePath) return null;
+  const url = await storage.ref(song.storagePath).getDownloadURL();
+  const buf = await new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('GET', url, true);
+    xhr.responseType = 'arraybuffer';
+    xhr.onload = () => xhr.status === 200 ? resolve(xhr.response) : reject(new Error('HTTP ' + xhr.status));
+    xhr.onerror = () => reject(new Error('Network error'));
+    xhr.send();
+  });
+  cacheSongPdf(gid, song.id, song.name, buf, {
+    defaultKey: song.defaultKey || '',
+    pageKeys: song.arrPageKeys || [],
+    arrSourceKey: song.arrSourceKey || ''
+  });
+  return buf;
+}
+async function extractPdfSearchText(pdfData) {
+  const bytes = pdfData instanceof ArrayBuffer ? pdfData.slice(0) : pdfData;
+  const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(bytes) }).promise;
+  const parts = [];
+  try {
+    for (let n = 1; n <= pdf.numPages; n++) {
+      const page = await pdf.getPage(n);
+      const tc = await page.getTextContent();
+      parts.push((tc.items || []).map(item => item.str).join(' '));
+    }
+  } finally {
+    try { pdf.destroy(); } catch {}
+  }
+  return parts.join(' ').replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+async function loadSongSearchText(gid, song) {
+  if (_songSearchText[song.id]) return _songSearchText[song.id];
+  if (song.searchText) {
+    _songSearchText[song.id] = cleanSongSearchText(song.searchText);
+    return _songSearchText[song.id];
+  }
+  try {
+    const cached = await idbGet(IDB_SETTINGS, searchCacheKey(gid, song.id));
+    if (cached && cached.text) {
+      _songSearchText[song.id] = cleanSongSearchText(cached.text);
+      return _songSearchText[song.id];
+    }
+  } catch {}
+  return '';
+}
+async function indexOneSongLyrics(gid, song) {
+  const existing = await loadSongSearchText(gid, song);
+  if (existing) return existing;
+  const pdfData = await pdfBytesForSearch(gid, song);
+  if (!pdfData) return '';
+  const text = await extractPdfSearchText(pdfData);
+  if (!text) return '';
+  _songSearchText[song.id] = text;
+  try { await idbPut(IDB_SETTINGS, searchCacheKey(gid, song.id), { text, cachedAt: Date.now() }); } catch {}
+  try {
+    await db.collection('groups').doc(gid).collection('songs').doc(song.id).update({ searchText: text });
+  } catch {}
+  return text;
+}
+async function indexGroupSongLyrics(gid, songs) {
+  const gen = ++_songSearchIndexGen;
+  const list = (songs || []).filter(s => s && s.id);
+  if (!list.length) { setSongSearchStatus(''); return; }
+  let done = 0;
+  setSongSearchStatus(`Reading lyrics… 0 of ${list.length}`);
+  const queue = list.slice();
+  const workers = Array.from({ length: Math.min(3, queue.length) }, async () => {
+    while (queue.length && gen === _songSearchIndexGen) {
+      const song = queue.shift();
+      try { await indexOneSongLyrics(gid, song); } catch {}
+      done++;
+      if (gen === _songSearchIndexGen) {
+        setSongSearchStatus(done < list.length ? `Reading lyrics… ${done} of ${list.length}` : '');
+        applySongLibraryFilters();
+        renderAvailableSongs();
+      }
+    }
+  });
+  await Promise.all(workers);
+  if (gen === _songSearchIndexGen) setSongSearchStatus('');
+}
+function applySongLibraryFilters() {
+  const query = songLibrarySearchQuery;
+  const letter = songLibraryAlphaFilter;
+  const searching = !!songSearchTerms(query).length;
+  document.querySelectorAll('#song-library-list .song-row').forEach(row => {
+    const name = row.dataset.searchName || row.querySelector('.song-row-name')?.textContent || '';
+    const lyrics = _songSearchText[row.dataset.songId] || '';
+    const alphaLabel = (row.dataset.alpha || name).toUpperCase();
+    const alphaOk = !letter || alphaLabel.startsWith(letter);
+    const searchOk = songMatchesSearch(name, lyrics, query);
+    row.style.display = alphaOk && searchOk ? '' : 'none';
+    let hit = row.querySelector('.song-row-hit');
+    const titleHit = songSearchTerms(query).every(term => normalizeSongSearch(name).includes(term));
+    const snippet = searching && searchOk && !titleHit ? lyricSearchSnippet(lyrics, query) : '';
+    if (snippet) {
+      if (!hit) {
+        hit = document.createElement('div');
+        hit.className = 'song-row-hit';
+        row.querySelector('.song-row-info')?.appendChild(hit);
+      }
+      hit.textContent = snippet;
+    } else if (hit) {
+      hit.remove();
+    }
+  });
+  const legacyRows = document.getElementById('song-legacy-rows');
+  const toggleBtn = legacyRows && legacyRows.previousElementSibling;
+  if (legacyRows && searching) {
+    const any = [...legacyRows.querySelectorAll('.song-row')].some(r => r.style.display !== 'none');
+    legacyRows.style.display = any ? '' : 'none';
+    if (toggleBtn && toggleBtn.classList.contains('archive-toggle-btn')) toggleBtn.style.display = any ? '' : 'none';
+  } else if (legacyRows) {
+    legacyRows.style.display = _legacyOpen ? '' : 'none';
+    if (toggleBtn && toggleBtn.classList.contains('archive-toggle-btn')) toggleBtn.style.display = '';
+  }
+}
 
 function initSongLibraryAlphaFilter() {
   const bar = document.getElementById('song-library-alpha-filter');
@@ -9562,10 +9776,7 @@ function initSongLibraryAlphaFilter() {
 function setSongLibraryAlphaFilter(letter) {
   songLibraryAlphaFilter = letter;
   initSongLibraryAlphaFilter();
-  document.getElementById('song-library-list').querySelectorAll('.song-row').forEach(r => {
-    const label = (r.dataset.alpha || r.querySelector('.song-row-name').textContent).toUpperCase();
-    r.style.display = !letter || label.startsWith(letter) ? '' : 'none';
-  });
+  applySongLibraryFilters();
 }
 
 function initAlphaFilter() {
@@ -9601,18 +9812,25 @@ function renderAvailableSongs() {
     availEl.innerHTML = '<div class="groups-empty" style="padding:14px;font-size:15px;">No songs in library yet. Add songs first via 📚 Song Library.</div>';
     return;
   }
-  const filtered = setlistAlphaFilter
-    ? setlistLibrarySongs.filter(s => s.name.toUpperCase().startsWith(setlistAlphaFilter))
-    : setlistLibrarySongs;
+  const filtered = setlistLibrarySongs.filter(s => {
+    const alphaOk = !setlistAlphaFilter || s.name.toUpperCase().startsWith(setlistAlphaFilter);
+    const searchOk = songMatchesSearch(s.name, _songSearchText[s.id] || s.searchText || '', setlistSongSearchQuery);
+    return alphaOk && searchOk;
+  });
   if (!filtered.length) {
-    availEl.innerHTML = `<div class="groups-empty" style="padding:14px;font-size:15px;">No songs starting with "${setlistAlphaFilter}"</div>`;
+    const why = setlistSongSearchQuery
+      ? `No songs match "${setlistSongSearchQuery}"`
+      : `No songs starting with "${setlistAlphaFilter}"`;
+    availEl.innerHTML = `<div class="groups-empty" style="padding:14px;font-size:15px;">${esc(why)}</div>`;
     return;
   }
   availEl.innerHTML = '';
   filtered.forEach(({ id, name }) => {
     const row = document.createElement('div');
     row.className = 'sl-available-row';
-    row.innerHTML = `<span>${esc(name)}</span><button class="sl-add-btn">＋</button>`;
+    const snippet = lyricSearchSnippet(_songSearchText[id] || '', setlistSongSearchQuery);
+    const titleHit = songSearchTerms(setlistSongSearchQuery).every(term => normalizeSongSearch(name).includes(term));
+    row.innerHTML = `<span>${esc(name)}${snippet && !titleHit ? `<div class="song-row-hit">${esc(snippet)}</div>` : ''}</span><button class="sl-add-btn">＋</button>`;
     row.querySelector('.sl-add-btn').addEventListener('click', evt => {
       evt.stopPropagation();
       addSongToSetlist(id, name);
@@ -9631,6 +9849,9 @@ function setSetlistBuilderSingersOnly(on) {
 async function openEditSetlistModal(setlistId, sl = {}, opts = {}) {
   selectedSetlistSongs = [];
   setlistAlphaFilter = '';
+  setlistSongSearchQuery = '';
+  const setlistSearch = document.getElementById('setlist-song-search');
+  if (setlistSearch) setlistSearch.value = '';
   const singersOnly = !!(opts && opts.singersOnly);
   const modal = document.getElementById('create-setlist-modal');
   modal.dataset.setlistId = setlistId;
@@ -9690,6 +9911,9 @@ async function openEditSetlistModal(setlistId, sl = {}, opts = {}) {
 async function openCreateSetlistModal() {
   selectedSetlistSongs = [];
   setlistAlphaFilter = '';
+  setlistSongSearchQuery = '';
+  const setlistSearch = document.getElementById('setlist-song-search');
+  if (setlistSearch) setlistSearch.value = '';
   initAlphaFilter();
   setSetlistBuilderSingersOnly(false);
   document.getElementById('create-setlist-title').textContent = 'New Setlist 🎶';
@@ -9710,12 +9934,15 @@ async function loadSetlistBuilderLibrary() {
   try {
     const snap = await db.collection('groups').doc(currentGroupId).collection('songs')
       .orderBy('name', 'asc').get();
+    const indexSongs = [];
     snap.forEach(doc => {
       const data = doc.data();
+      indexSongs.push({ id: doc.id, ...data });
       if (isLegacySong(data)) return;
-      setlistLibrarySongs.push({ id: doc.id, name: data.name });
+      setlistLibrarySongs.push({ id: doc.id, name: data.name, searchText: data.searchText || '' });
     });
     renderAvailableSongs();
+    indexGroupSongLyrics(currentGroupId, indexSongs);
   } catch (err) {
     availEl.innerHTML = '<div class="groups-empty" style="padding:14px;font-size:15px;">Could not load songs.</div>';
     console.error(err);

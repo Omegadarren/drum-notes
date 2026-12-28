@@ -1768,7 +1768,7 @@
     /* Setlist builder song rows */
     .sl-selected-row { display:flex; align-items:center; gap:8px; padding:10px 14px; border-bottom:1px solid var(--border); flex-wrap:wrap; }
     .sl-selected-row:last-child { border-bottom:none; }
-    .sl-selected-name { flex:1; font-size:16px; min-width:120px; }
+    .sl-selected-name { flex:1 1 180px; font-size:16px; min-width:140px; line-height:1.25; }
     .sl-song-controls { display:flex; align-items:center; gap:8px; flex:0 0 auto; flex-wrap:wrap; justify-content:flex-end; }
     .sl-default-label {
       display: flex;
@@ -1779,6 +1779,18 @@
       white-space: nowrap;
     }
     .sl-default-label input { width: 16px; height: 16px; margin: 0; }
+    .sl-save-singer-key {
+      background: none;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-size: 13px;
+      padding: 6px 8px;
+      cursor: pointer;
+      touch-action: manipulation;
+      white-space: nowrap;
+    }
+    .sl-singer-key-saved { font-size: 12px; color: var(--muted); white-space: nowrap; }
     .sl-order-btn { background:none; border:none; color:var(--muted); font-size:20px; padding:4px 8px; cursor:pointer; touch-action:manipulation; }
     .sl-remove-btn { background:none; border:none; color:var(--muted); font-size:18px; padding:4px 8px; cursor:pointer; touch-action:manipulation; }
     .sl-key-select {
@@ -2225,7 +2237,7 @@
     <button class="btn-refresh" id="btn-refresh" title="Refresh app">↺</button>
     <button class="btn-fullscreen" id="btn-fs-start" title="Full screen">⛶</button>
   </div>
-  <div class="version-badge">V 4.92</div>
+  <div class="version-badge">V 4.93</div>
 
   <script>
     window.retryHeroPhoto = function(img) {
@@ -2402,7 +2414,7 @@
 
 <!-- ==================== CREATE / EDIT SETLIST MODAL ==================== -->
 <div class="modal-bg" id="create-setlist-modal">
-  <div class="modal-box" style="max-height:90vh;overflow-y:auto;gap:14px;">
+  <div class="modal-box" style="max-width:640px;max-height:90vh;overflow-y:auto;gap:14px;">
     <div class="modal-title" id="create-setlist-title">New Setlist 🎶</div>
     <div>
       <div class="field-label">Setlist name</div>
@@ -2411,7 +2423,7 @@
              autocomplete="off" autocorrect="off" spellcheck="false">
     </div>
     <div>
-      <div class="field-label">Songs in this setlist <span style="color:var(--muted);font-weight:400;">— key and singer are for this setlist only</span></div>
+      <div class="field-label">Songs in this setlist <span style="color:var(--muted);font-weight:400;">— pick a singer to use their saved key, then change it if needed</span></div>
       <div id="setlist-selected-songs" style="border:1.5px solid var(--border);border-radius:12px;min-height:48px;margin-bottom:10px;overflow:hidden;">
         <div class="groups-empty" id="setlist-selected-empty" style="padding:14px;font-size:15px;">No songs yet</div>
       </div>
@@ -3809,6 +3821,36 @@ function keyBySongFromSelected() {
     if (key) map[s.id] = key;
   });
   return map;
+}
+
+let _songSingerKeys = {};
+function rememberSongSingerKeys(songId, singerKeys) {
+  _songSingerKeys[songId] = singerKeys && typeof singerKeys === 'object' ? { ...singerKeys } : (_songSingerKeys[songId] || {});
+}
+function savedSingerKey(songId, singerId, singerName) {
+  const map = _songSingerKeys[songId] || {};
+  return normalizeChartKey(singerId && map[singerId])
+    || normalizeChartKey(singerName && map[singerName])
+    || '';
+}
+function applySingerDefaultKey(song) {
+  if (!song || (!song.singerId && !song.singerName)) return false;
+  const key = savedSingerKey(song.id, song.singerId, song.singerName)
+    || lastPlayedKeyForSong(song.id, song.name, song.singerName);
+  if (!key) return false;
+  song.key = key;
+  song.makeDefault = false;
+  return true;
+}
+async function saveSingerDefaultKey(song) {
+  const key = normalizeChartKey(song && song.key);
+  if (!currentGroupId || !song || !song.id || !song.singerId || !key) return;
+  const patch = {};
+  patch['singerKeys.' + song.singerId] = key;
+  await db.collection('groups').doc(currentGroupId).collection('songs').doc(song.id).update(patch);
+  if (!_songSingerKeys[song.id]) _songSingerKeys[song.id] = {};
+  _songSingerKeys[song.id][song.singerId] = key;
+  hint(`Saved ${song.singerName || 'singer'}'s key as ${key}`, 2200);
 }
 
 let _lastPlayedKeys = { bySong: {}, bySongSinger: {}, byTitle: {}, byTitleSinger: {} };
@@ -9610,7 +9652,11 @@ async function submitAddSinger() {
     renderSingersList();
     if (added && _singerAddForSongId) {
       const song = selectedSetlistSongs.find(s => s.id === _singerAddForSongId);
-      if (song) { song.singerId = added.id; song.singerName = added.name; }
+      if (song) {
+        song.singerId = added.id;
+        song.singerName = added.name;
+        applySingerDefaultKey(song);
+      }
       _singerAddForSongId = null;
     }
     renderSelectedSongs();
@@ -10152,6 +10198,7 @@ async function openEditSetlistModal(setlistId, sl = {}, opts = {}) {
           if (match) singerId = match.id;
         }
         const songIndex = selectedSetlistSongs.length;
+        rememberSongSingerKeys(songId, d.data().singerKeys);
         const inferred = normalizeChartKey(keyBySong[songId])
           || performedKeyForSong({ songs: songsText, keyBySong }, songId, d.data().name, songIndex);
         selectedSetlistSongs.push({ id: songId, name: d.data().name, singerId, singerName, key: inferred, defaultKey: d.data().defaultKey || '' });
@@ -10201,6 +10248,7 @@ async function loadSetlistBuilderLibrary() {
       const data = doc.data();
       indexSongs.push({ id: doc.id, ...data });
       if (isLegacySong(data)) return;
+      rememberSongSingerKeys(doc.id, data.singerKeys);
       setlistLibrarySongs.push({ id: doc.id, name: data.name, searchText: data.lyricText || data.searchText || '' });
     });
     renderAvailableSongs();
@@ -10431,6 +10479,11 @@ function renderSelectedSongs() {
         <label class="sl-default-label" style="${song.key ? '' : 'display:none'}">
           <input type="checkbox" class="sl-default-check" ${song.makeDefault ? 'checked' : ''}> Make default
         </label>
+        ${song.singerId && song.key ? (
+          savedSingerKey(song.id, song.singerId, song.singerName) === song.key
+            ? `<span class="sl-singer-key-saved">${esc(song.singerName)}'s key</span>`
+            : `<button type="button" class="sl-save-singer-key">Save for ${esc(song.singerName)}</button>`
+        ) : ''}
         <button class="sl-remove-btn" title="Remove">✕</button>
       </span>`;
     row.querySelector('[data-dir="-1"]').addEventListener('click', () => moveSetlistSong(i, -1));
@@ -10441,10 +10494,12 @@ function renderSelectedSongs() {
     row.querySelector('.sl-key-select').addEventListener('change', e => {
       song.key = normalizeChartKey(e.target.value);
       if (!song.key) song.makeDefault = false;
-      if (defaultLabel) defaultLabel.style.display = song.key ? '' : 'none';
-      if (defaultCheck && !song.key) defaultCheck.checked = false;
-      const nameEl = row.querySelector('.sl-selected-name');
-      if (nameEl) nameEl.textContent = songNameInKey(song.name, song.key);
+      renderSelectedSongs();
+    });
+    const saveSingerBtn = row.querySelector('.sl-save-singer-key');
+    if (saveSingerBtn) saveSingerBtn.addEventListener('click', async () => {
+      try { await saveSingerDefaultKey(song); renderSelectedSongs(); }
+      catch (err) { alert('Could not save that singer key: ' + err.message); }
     });
     if (defaultCheck) defaultCheck.addEventListener('change', e => {
       song.makeDefault = !!e.target.checked;
@@ -10459,14 +10514,8 @@ function renderSelectedSongs() {
       const match = singers.find(s => s.id === val);
       song.singerId = match ? match.id : '';
       song.singerName = match ? match.name : '';
-      if (song.singerName) {
-        const singerKey = lastPlayedKeyForSong(song.id, song.name, song.singerName);
-        if (singerKey) {
-          song.key = singerKey;
-          song.makeDefault = false;
-          renderSelectedSongs();
-        }
-      }
+      applySingerDefaultKey(song);
+      renderSelectedSongs();
     });
     container.appendChild(row);
   });

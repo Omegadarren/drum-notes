@@ -1769,7 +1769,8 @@
     .sl-selected-row { display:flex; align-items:center; gap:8px; padding:10px 14px; border-bottom:1px solid var(--border); flex-wrap:wrap; }
     .sl-selected-row:last-child { border-bottom:none; }
     .sl-selected-name { flex:1 1 180px; font-size:16px; min-width:140px; line-height:1.25; }
-    .sl-song-controls { display:flex; align-items:center; gap:8px; flex:0 0 auto; flex-wrap:wrap; justify-content:flex-end; }
+    .sl-song-controls { display:flex; align-items:center; gap:8px; flex:1 1 220px; min-width:0; max-width:100%; flex-wrap:wrap; justify-content:flex-end; }
+    .sl-singer-key-line { flex:1 1 100%; display:flex; justify-content:flex-start; padding-top:2px; }
     .sl-default-label {
       display: flex;
       align-items: center;
@@ -1789,8 +1790,9 @@
       cursor: pointer;
       touch-action: manipulation;
       white-space: nowrap;
+      max-width: 100%;
     }
-    .sl-singer-key-saved { font-size: 12px; color: var(--muted); white-space: nowrap; }
+    .sl-singer-key-saved { font-size: 12px; color: var(--muted); }
     .sl-order-btn { background:none; border:none; color:var(--muted); font-size:20px; padding:4px 8px; cursor:pointer; touch-action:manipulation; }
     .sl-remove-btn { background:none; border:none; color:var(--muted); font-size:18px; padding:4px 8px; cursor:pointer; touch-action:manipulation; }
     .sl-key-select {
@@ -2237,7 +2239,7 @@
     <button class="btn-refresh" id="btn-refresh" title="Refresh app">↺</button>
     <button class="btn-fullscreen" id="btn-fs-start" title="Full screen">⛶</button>
   </div>
-  <div class="version-badge">V 4.93</div>
+  <div class="version-badge">V 4.94</div>
 
   <script>
     window.retryHeroPhoto = function(img) {
@@ -10479,13 +10481,13 @@ function renderSelectedSongs() {
         <label class="sl-default-label" style="${song.key ? '' : 'display:none'}">
           <input type="checkbox" class="sl-default-check" ${song.makeDefault ? 'checked' : ''}> Make default
         </label>
-        ${song.singerId && song.key ? (
-          savedSingerKey(song.id, song.singerId, song.singerName) === song.key
-            ? `<span class="sl-singer-key-saved">${esc(song.singerName)}'s key</span>`
-            : `<button type="button" class="sl-save-singer-key">Save for ${esc(song.singerName)}</button>`
-        ) : ''}
         <button class="sl-remove-btn" title="Remove">✕</button>
-      </span>`;
+      </span>
+      ${song.singerId && song.key ? (
+        savedSingerKey(song.id, song.singerId, song.singerName) === song.key
+          ? `<div class="sl-singer-key-line"><span class="sl-singer-key-saved">${esc(song.singerName)}'s key</span></div>`
+          : `<div class="sl-singer-key-line"><button type="button" class="sl-save-singer-key">Save for ${esc(song.singerName)}</button></div>`
+      ) : ''}`;
     row.querySelector('[data-dir="-1"]').addEventListener('click', () => moveSetlistSong(i, -1));
     row.querySelector('[data-dir="1"]').addEventListener('click', () => moveSetlistSong(i, 1));
     row.querySelector('.sl-remove-btn').addEventListener('click', () => removeFromSetlist(song.id));

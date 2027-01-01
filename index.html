@@ -2259,7 +2259,7 @@
     <button class="btn-refresh" id="btn-refresh" title="Refresh app">↺</button>
     <button class="btn-fullscreen" id="btn-fs-start" title="Full screen">⛶</button>
   </div>
-  <div class="version-badge">V 5.00</div>
+  <div class="version-badge">V 5.01</div>
 
   <script>
     window.retryHeroPhoto = function(img) {
@@ -3759,32 +3759,80 @@ function normalizeChartKey(k) {
 }
 function songNameInKey(name, key) {
   const next = normalizeChartKey(key);
-  if (!name || !next) return name || '';
-  const renamed = String(name).replace(/(-chords-)([A-G](?:#|b)?)(?=\s|\(|-|$)/i, '$1' + next);
-  if (renamed !== String(name)) return renamed;
-  const title = songBaseTitle(name);
-  return title ? `${title}-chords-${next}` : String(name);
+  const cleaned = cleanSongName(name);
+  if (!cleaned) return name || '';
+  if (!next) return cleaned;
+  const legacy = /^Legacy\s*-/i.test(cleaned);
+  let body = cleaned.replace(/^Legacy\s*-\s*/i, '');
+  body = body.replace(/\s+-\s+[A-G](?:#|b)?\s*$/i, '').trim();
+  const out = `${body} - ${next}`;
+  return legacy ? `Legacy - ${out}` : out;
 }
 function songBaseTitle(name) {
   let n = String(name || '').replace(/^Legacy\s*-\s*/i, '').trim();
   n = n.replace(/\s*\(\d+\)\s*$/, '');
-  if (!/-chords-/i.test(n)) n = n.replace(/\s*\(([A-G](?:#|b)?)\)\s*$/i, '').trim();
-  const m = n.match(/^(.*?)-chords-/i);
-  if (m) n = m[1].trim();
-  return n.replace(/-Bridge only$/i, '').trim();
+  n = n.replace(/(?:-|\s+-\s+)Bridge only(?:\s+-\s+[A-G](?:#|b)?m?)?$/i, '').trim();
+  const chords = n.match(/^(.*?)-chords-/i);
+  if (chords) n = chords[1].trim();
+  else {
+    n = n.replace(/\s*\(([A-G](?:#|b)?)\)\s*$/i, '').trim();
+    n = n.replace(/\s+-\s+[A-G](?:#|b)?m?\s*$/i, '').trim();
+  }
+  if (!/\s/.test(n) && /-/.test(n)) n = n.replace(/-/g, ' ');
+  return n.replace(/\s+/g, ' ').trim();
 }
 function keyFromSongName(name) {
-  const raw = String(name || '').replace(/^Legacy\s*-\s*/i, '').trim();
+  const raw = String(name || '').replace(/^Legacy\s*-\s*/i, '').trim()
+    .replace(/(?:-|\s+-\s+)Bridge only$/i, '').trim();
   const chords = raw.match(/-chords-([A-G](?:#|b)?)/i);
   if (chords) return normalizeChartKey(chords[1]);
   const paren = raw.match(/\(([A-G](?:#|b)?)\)\s*$/i);
   if (paren) return normalizeChartKey(paren[1]);
+  const dashed = raw.match(/\s+-\s+([A-G](?:#|b)?)m?\s*$/i);
+  if (dashed) return normalizeChartKey(dashed[1]);
   return '';
+}
+function cleanSongName(name) {
+  const raw = String(name || '').trim();
+  if (!raw) return '';
+  const legacy = /^Legacy\s*-/i.test(raw);
+  const body = raw.replace(/^Legacy\s*-\s*/i, '');
+  const bridge = /(?:-|\s+-\s+)Bridge only(?:\s+-\s+[A-G](?:#|b)?m?)?$/i.test(body);
+  let title = songBaseTitle(raw);
+  if (bridge) title = `${title} - Bridge only`;
+  const key = keyFromSongName(raw);
+  let out = key ? `${title} - ${key}` : title;
+  if (legacy) out = `Legacy - ${out}`;
+  return out;
 }
 function legacyFolderName(name) {
   const title = songBaseTitle(name);
   const key = keyFromSongName(name);
-  return key ? `Legacy - ${title} (${key})` : `Legacy - ${title}`;
+  const bridge = /(?:-|\s+-\s+)Bridge only/i.test(String(name || ''));
+  const label = bridge ? `${title} - Bridge only` : title;
+  return key ? `Legacy - ${label} - ${key}` : `Legacy - ${label}`;
+}
+async function persistCleanSongNames(gid, docs) {
+  const jobs = [];
+  for (const doc of docs || []) {
+    const data = doc.data() || {};
+    const current = data.name || '';
+    let next = cleanSongName(current);
+    const triedKey = `bandnotes_song_key_tried_${gid}_${doc.id}`;
+    if (next && !keyFromSongName(next) && data.storagePath && !sessionStorage.getItem(triedKey)) {
+      try {
+        const detected = await detectPdfKey(data.storagePath);
+        sessionStorage.setItem(triedKey, '1');
+        if (detected) next = cleanSongName(`${next} - ${detected}`);
+      } catch {}
+    }
+    if (next && next !== current) jobs.push({ ref: doc.ref, name: next });
+  }
+  for (let i = 0; i < jobs.length; i += 400) {
+    const batch = db.batch();
+    jobs.slice(i, i + 400).forEach(job => batch.update(job.ref, { name: job.name }));
+    await batch.commit();
+  }
 }
 function transposeChordToken(text, steps) {
   const m = CHORD_TOKEN.exec(String(text || '').trim());
@@ -3935,7 +3983,7 @@ async function snapshotSetlistKeys(gid, sl) {
   const names = {};
   ids.forEach((sid, i) => {
     const song = songDocs[sid] || {};
-    names[sid] = song.name || lines[i] || sid;
+    names[sid] = cleanSongName(song.name) || lines[i] || sid;
     const key = normalizeChartKey(existing[sid])
       || keyFromSongName(lines[i])
       || normalizeChartKey(song.defaultKey)
@@ -7200,7 +7248,7 @@ async function showPlayedSongs(gid) {
         db.collection('groups').doc(gid).collection('songs').get(),
         db.collection('groups').doc(gid).collection('setlists').get()
       ]);
-      songSnap.forEach(d => { songMap[d.id] = d.data().name || d.id; });
+      songSnap.forEach(d => { songMap[d.id] = cleanSongName(d.data().name) || d.id; });
       setlistSnap.forEach(d => {
         allSetlists.push(d);
         const sl = d.data();
@@ -7233,7 +7281,7 @@ async function showPlayedSongs(gid) {
     allPdfs.forEach(({ key, value }) => {
       if (!key.startsWith(gid + '/')) return;
       const songId = key.slice(gid.length + 1);
-      if (value.songName) songMap[songId] = value.songName;
+      if (value.songName) songMap[songId] = cleanSongName(value.songName);
     });
     // Build fake Firestore-doc-shaped objects from IDB meta
     allMeta.forEach(({ key, value }) => {
@@ -7284,7 +7332,7 @@ async function openGroupSetlist(setlistId, sl) {
               .collection('songs').doc(songId).get();
             if (songDoc.exists) {
               const song = songDoc.data();
-              songName = song.name;
+              songName = cleanSongName(song.name);
               songBpm  = song.bpm || null;
               defaultKey = song.defaultKey || '';
               pageKeys = song.arrPageKeys || [];
@@ -7316,7 +7364,7 @@ async function openGroupSetlist(setlistId, sl) {
           const cached = await getCachedSongPdf(currentGroupId, songId);
           if (cached) {
             pdfData   = cached.pdfData;
-            songName  = cached.songName;
+            songName  = cleanSongName(cached.songName);
             defaultKey = cached.defaultKey || defaultKey;
             pageKeys = cached.pageKeys || pageKeys;
             arrSourceKey = cached.arrSourceKey || arrSourceKey;
@@ -7673,7 +7721,7 @@ async function loadSongLibrary(gid, isAdmin) {
     const playCounts  = {};
     const playHistory = {};  // songId -> [{ name, date, ts, singer, key }]
     const songNames = {};
-    snap.forEach(doc => { songNames[doc.id] = (doc.data() && doc.data().name) || ''; });
+    snap.forEach(doc => { songNames[doc.id] = cleanSongName((doc.data() && doc.data().name) || ''); });
     setlistSnap.forEach(sldoc => {
       const sl = sldoc.data();
       if (sl.performed && sl.songIds) {
@@ -7721,9 +7769,10 @@ async function loadSongLibrary(gid, isAdmin) {
     listEl.innerHTML = '';
     const currentDocs = [];
     const legacyDocs = [];
-    snap.forEach(doc => (isLegacySong(doc.data()) ? legacyDocs : currentDocs).push(doc));
+    snap.docs.slice().sort((a, b) => cleanSongName((a.data() && a.data().name) || '').localeCompare(cleanSongName((b.data() && b.data().name) || ''))).forEach(doc => (isLegacySong(doc.data()) ? legacyDocs : currentDocs).push(doc));
+    persistCleanSongNames(gid, snap.docs).catch(() => {});
     function renderLibrarySong(doc, parent) {
-      const song  = doc.data();
+      const song  = { ...(doc.data() || {}), name: cleanSongName((doc.data() && doc.data().name) || '') };
       const count = playCounts[doc.id] || 0;
       const history = playHistory[doc.id] || [];
       const row  = document.createElement('div');
@@ -7880,11 +7929,9 @@ async function exportSongLibraryToExcel(gid) {
     for (const doc of snap.docs) {
       const song = doc.data();
       i++;
-      setLoading(true, `Scanning ${i} of ${total}: ${song.name}…`);
-
-      // Key = last word of the song name
-      const parts = song.name.trim().split(/\s+/);
-      const key = parts.length > 1 ? parts[parts.length - 1] : '';
+      const displayName = cleanSongName(song.name);
+      setLoading(true, `Scanning ${i} of ${total}: ${displayName}…`);
+      const key = keyFromSongName(displayName) || '';
 
       // Download PDF and extract CCLI via PDF.js text extraction
       let ccli = '';
@@ -7909,7 +7956,7 @@ async function exportSongLibraryToExcel(gid) {
         }
       } catch { /* skip CCLI for this song if download/parse fails */ }
 
-      rows.push([song.name, ccli, key]);
+      rows.push([displayName, ccli, key]);
     }
 
     // Generate .xlsx with SheetJS
@@ -7980,11 +8027,11 @@ async function openLibrarySong(songId, song) {
 
     const session = {
       id:          genId(),
-      name:        song.name,
+      name:        cleanSongName(song.name),
       groupId:     currentGroupId,
       fromLibrary: true,
       songIds:     [songId],
-      songPdfs:    [{ songId, songName: song.name, pdfData, defaultKey: song.defaultKey || '',
+      songPdfs:    [{ songId, songName: cleanSongName(song.name), pdfData, defaultKey: song.defaultKey || '',
         pageKeys: song.arrPageKeys || [], arrSourceKey: song.arrSourceKey || '',
         bpm: song.bpm || parseInt(localStorage.getItem('bandnotes_song_bpm_' + currentGroupId + '_' + songId) || '0', 10) || null,
       }],
@@ -8097,7 +8144,7 @@ async function openArrangeScreen(songId, song, pdfData) {
     sections:    [],   // [{ id, name, startPage, startY }]
     arrangement: [],   // [{ instanceId, sectionId }] — the play order
   };
-  document.getElementById('arrange-title').textContent = song.name;
+  document.getElementById('arrange-title').textContent = cleanSongName(song.name);
   document.getElementById('song-library-screen').classList.remove('active');
   document.getElementById('arrange-screen').classList.add('active');
 
@@ -9478,7 +9525,7 @@ document.getElementById('upload-song-zone').addEventListener('click', () => {
 document.getElementById('song-pdf-input').addEventListener('change', e => {
   const files = Array.from(e.target.files);
   if (!files.length) return;
-  pendingSongFiles = files.map(f => ({ file: f, name: f.name.replace(/\.pdf$/i, '') }));
+  pendingSongFiles = files.map(f => ({ file: f, name: cleanSongName(f.name.replace(/\.pdf$/i, '')) }));
   const label = files.length === 1 ? files[0].name : `${files.length} files selected`;
   document.getElementById('upload-song-filename').textContent = label;
   document.getElementById('upload-song-zone').classList.add('has-file');
@@ -9517,7 +9564,7 @@ document.getElementById('btn-upload-song-confirm').addEventListener('click', asy
   try {
     for (const entry of pendingSongFiles) {
       setLoading(true, `Uploading ${uploaded + 1} of ${pendingSongFiles.length}…`);
-      const name        = entry.name.trim();
+      const name        = cleanSongName(entry.name.trim());
       const songId      = genId();
       const storagePath = `groups/${currentGroupId}/songs/${songId}.pdf`;
       const ref         = storage.ref(storagePath);
@@ -9618,7 +9665,7 @@ document.getElementById('btn-rename-song-cancel').addEventListener('click', () =
   document.getElementById('rename-song-modal').classList.remove('open');
 });
 document.getElementById('btn-rename-song-save').addEventListener('click', async () => {
-  const name   = document.getElementById('inp-rename-song').value.trim();
+  const name   = cleanSongName(document.getElementById('inp-rename-song').value.trim());
   const songId = document.getElementById('rename-song-modal').dataset.songId;
   const gid    = document.getElementById('rename-song-modal').dataset.groupId || currentGroupId;
   if (!name) { alert('Please enter a name.'); return; }
@@ -10636,7 +10683,7 @@ async function openEditSetlistModal(setlistId, sl = {}, opts = {}) {
         rememberSongSingerKeys(songId, d.data().singerKeys);
         const inferred = normalizeChartKey(keyBySong[songId])
           || performedKeyForSong({ songs: songsText, keyBySong }, songId, d.data().name, songIndex);
-        selectedSetlistSongs.push({ id: songId, name: d.data().name, singerId, singerName, key: inferred, defaultKey: d.data().defaultKey || '' });
+        selectedSetlistSongs.push({ id: songId, name: cleanSongName(d.data().name), singerId, singerName, key: inferred, defaultKey: d.data().defaultKey || '' });
       }
     }
   } catch (err) { console.error(err); }
@@ -10684,7 +10731,7 @@ async function loadSetlistBuilderLibrary() {
       indexSongs.push({ id: doc.id, ...data });
       if (isLegacySong(data)) return;
       rememberSongSingerKeys(doc.id, data.singerKeys);
-      setlistLibrarySongs.push({ id: doc.id, name: data.name, searchText: data.lyricText || data.searchText || '' });
+      setlistLibrarySongs.push({ id: doc.id, name: cleanSongName(data.name), searchText: data.lyricText || data.searchText || '' });
     });
     renderAvailableSongs();
     indexGroupSongLyrics(currentGroupId, indexSongs);
@@ -10854,7 +10901,7 @@ async function makeLegacySongDefault(gid, songId, song, isAdmin) {
           if (songBaseTitle(data.name).toLowerCase() !== title.toLowerCase()) continue;
           await songs.doc(doc.id).update({ name: legacyFolderName(data.name), legacy: true });
         }
-        const newName = key ? `${title}-chords-${normalizeChartKey(key)}` : title;
+        const newName = key ? `${title} - ${normalizeChartKey(key)}` : title;
         await songs.doc(songId).update({
           name: newName,
           legacy: false,

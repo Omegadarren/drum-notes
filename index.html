@@ -2396,7 +2396,7 @@
     <button class="btn-refresh" id="btn-refresh" title="Refresh app">↺</button>
     <button class="btn-fullscreen" id="btn-fs-start" title="Full screen">⛶</button>
   </div>
-  <div class="version-badge">V 5.05</div>
+  <div class="version-badge">V 5.06</div>
 
   <script>
     window.retryHeroPhoto = function(img) {
@@ -9309,6 +9309,9 @@ async function arrSaveArrangement() {
           const pdfBottom  = (1 - crop.bottomY) * height;
           const cropHeight = (crop.bottomY - crop.topY) * height;
           page.setMediaBox(0, pdfBottom, width, cropHeight);
+          page.setCropBox(0, pdfBottom, width, cropHeight);
+          page.setBleedBox(0, pdfBottom, width, cropHeight);
+          page.setTrimBox(0, pdfBottom, width, cropHeight);
         }
         newDoc.addPage(page);
       }

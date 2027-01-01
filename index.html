@@ -2345,7 +2345,7 @@
     <button class="btn-refresh" id="btn-refresh" title="Refresh app">↺</button>
     <button class="btn-fullscreen" id="btn-fs-start" title="Full screen">⛶</button>
   </div>
-  <div class="version-badge">V 5.03</div>
+  <div class="version-badge">V 5.04</div>
 
   <script>
     window.retryHeroPhoto = function(img) {
@@ -8097,7 +8097,9 @@ async function loadSongLibrary(gid, isAdmin) {
     songLibraryAlphaFilter = '';
     initSongLibraryAlphaFilter();
     applySongLibraryFilters();
-    indexGroupSongLyrics(gid, snap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+    const indexSongs = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    indexSongs.forEach(rememberSongMeaningFromSong);
+    indexGroupSongLyrics(gid, indexSongs);
   } catch (err) {
     listEl.innerHTML = `<div class="groups-empty">Could not load songs.<br><small style="font-size:12px;opacity:0.6">${esc(err.code || err.message || String(err))}</small></div>`;
     console.error(err);
@@ -10165,6 +10167,7 @@ let songLibrarySearchQuery = '';
 let songLibrarySearchMode = 'text';
 let setlistSongSearchQuery = '';
 let _songSearchText = {};
+let _songMeanings = {};
 let _songTextEdits = {};
 let _songSearchReady = {};
 let _songSearchIndexGen = 0;
@@ -10782,11 +10785,15 @@ function applySongSearchSuggestion(inputId, suggestion) {
 async function clearSongSearchText(gid, songId) {
   delete _songSearchText[songId];
   delete _songSearchReady[songId];
+  delete _songMeanings[songId];
   try { await idbDelete(IDB_SETTINGS, searchCacheKey(gid, songId)); } catch {}
   try {
     await db.collection('groups').doc(gid).collection('songs').doc(songId).update({
       searchText: firebase.firestore.FieldValue.delete(),
-      lyricText: firebase.firestore.FieldValue.delete()
+      lyricText: firebase.firestore.FieldValue.delete(),
+      meaningSummary: firebase.firestore.FieldValue.delete(),
+      meaningThemes: firebase.firestore.FieldValue.delete(),
+      meaningRefs: firebase.firestore.FieldValue.delete()
     });
   } catch {}
 }
@@ -10848,8 +10855,12 @@ async function loadSongSearchText(gid, song) {
   return '';
 }
 async function indexOneSongLyrics(gid, song) {
+  rememberSongMeaningFromSong(song);
   const existing = await loadSongSearchText(gid, song);
-  if (_songSearchReady[song.id] && existing) return existing;
+  if (_songSearchReady[song.id] && existing) {
+    await ensureSongMeaning(gid, song, existing);
+    return existing;
+  }
   const pdfData = await pdfBytesForSearch(gid, song);
   if (!pdfData) return '';
   const text = await extractPdfSearchText(pdfData);
@@ -10860,6 +10871,7 @@ async function indexOneSongLyrics(gid, song) {
   try {
     await db.collection('groups').doc(gid).collection('songs').doc(song.id).update({ searchText: text, lyricText: text });
   } catch {}
+  await ensureSongMeaning(gid, song, text);
   return text;
 }
 async function indexGroupSongLyrics(gid, songs) {
@@ -10899,7 +10911,88 @@ async function indexGroupSongLyrics(gid, songs) {
 }
 const MEANING_STOP = new Set(['the','a','an','to','of','and','for','in','on','at','is','are','was','be','with','from','that','this','his','her','our','my','your','speaks','speak','about','song','songs']);
 function songMeaningRecord(songId) {
-  return (window.SONG_MEANINGS && window.SONG_MEANINGS[songId]) || null;
+  return _songMeanings[songId] || (window.SONG_MEANINGS && window.SONG_MEANINGS[songId]) || null;
+}
+function rememberSongMeaning(songId, rec) {
+  if (!songId || !rec || !rec.summary) return;
+  _songMeanings[songId] = {
+    summary: rec.summary,
+    themes: Array.isArray(rec.themes) ? rec.themes : [],
+    refs: Array.isArray(rec.refs) ? rec.refs : []
+  };
+}
+function rememberSongMeaningFromSong(song) {
+  if (!song || !song.id || !song.meaningSummary) return;
+  rememberSongMeaning(song.id, {
+    summary: song.meaningSummary,
+    themes: song.meaningThemes,
+    refs: song.meaningRefs
+  });
+}
+function meaningTopicHitsLyrics(topic, hay) {
+  return (topic.triggers || []).some(trig => meaningHasPhrase(hay, trig));
+}
+function isMeaningSummarySkipLine(line, name) {
+  const raw = String(line || '').trim();
+  const n = normalizeSongSearch(raw);
+  if (!n || n.length < 12) return true;
+  if (isChordLine(raw)) return true;
+  if (/[|]/.test(raw)) return true;
+  if (/^\(/.test(raw)) return true;
+  if (/^(ccli|copyright|songselect|for use solely|www\.)/i.test(raw)) return true;
+  if (/^key\s/i.test(raw)) return true;
+  const title = normalizeSongSearch(songBaseTitle(name) || name || '');
+  if (title && (n === title || n.startsWith(title + ' '))) return true;
+  return false;
+}
+function buildSongMeaning(name, lyrics) {
+  const hay = normalizeSongSearch(`${name || ''} ${lyrics || ''}`);
+  const themes = [];
+  const refs = [];
+  (window.MEANING_TOPICS || []).forEach(topic => {
+    if (!meaningTopicHitsLyrics(topic, hay)) return;
+    (topic.terms || []).forEach(term => {
+      if (themes.length < 8 && meaningHasPhrase(hay, term) && !themes.includes(term)) themes.push(term);
+    });
+    (topic.refs || []).forEach(ref => {
+      if (refs.length < 6 && !refs.includes(ref)) refs.push(ref);
+    });
+  });
+  const lines = cleanSongSearchText(lyrics).split('\n').map(s => s.trim()).filter(line =>
+    line.length >= 18 && /[a-z]/i.test(line) && !isMeaningSummarySkipLine(line, name)
+  );
+  const picked = [];
+  lines.forEach(line => {
+    if (picked.length >= 2) return;
+    if (picked.some(prev => normalizeSongSearch(prev) === normalizeSongSearch(line))) return;
+    picked.push(line.replace(/[.]+$/, ''));
+  });
+  let summary = '';
+  if (themes.length) summary = `A song about ${themes.slice(0, 4).join(', ')}.`;
+  if (picked.length) summary = `${summary} ${picked.join('. ')}.`.trim();
+  if (!summary) summary = cleanSongName(name) || 'Worship song.';
+  return { summary, themes, refs };
+}
+async function ensureSongMeaning(gid, song, lyrics) {
+  if (!gid || !song || !song.id || isLegacySong(song)) return songMeaningRecord(song.id);
+  rememberSongMeaningFromSong(song);
+  const existing = songMeaningRecord(song.id);
+  if (existing && existing.summary) return existing;
+  const text = lyrics || _songSearchText[song.id] || song.lyricText || song.searchText || '';
+  if (!text) return null;
+  const rec = buildSongMeaning(song.name, text);
+  rememberSongMeaning(song.id, rec);
+  song.meaningSummary = rec.summary;
+  song.meaningThemes = rec.themes;
+  song.meaningRefs = rec.refs;
+  try {
+    await db.collection('groups').doc(gid).collection('songs').doc(song.id).update({
+      meaningSummary: rec.summary,
+      meaningThemes: rec.themes,
+      meaningRefs: rec.refs
+    });
+  } catch {}
+  return rec;
 }
 function meaningHasPhrase(text, phrase) {
   const n = normalizeSongSearch(text);
@@ -11362,6 +11455,7 @@ async function loadSetlistBuilderLibrary() {
     snap.forEach(doc => {
       const data = doc.data();
       indexSongs.push({ id: doc.id, ...data });
+      rememberSongMeaningFromSong({ id: doc.id, ...data });
       rememberSongTextEdits(doc.id, data.textEdits);
       if (isLegacySong(data)) return;
       rememberSongSingerKeys(doc.id, data.singerKeys);

@@ -17,6 +17,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <script src="./song-meanings.js"></script>
   <style>
     *, *::before, *::after {
       box-sizing: border-box;
@@ -1689,6 +1690,24 @@
     .song-search-wrap.has-text .song-search-clear { display: flex; }
     .song-search-clear:active { background: var(--press-bg); }
     .song-search-status { font-size: 12px; color: var(--muted); padding: 2px 2px 4px; min-height: 16px; }
+    .song-search-mode { display: flex; gap: 8px; margin: 8px 0 0; }
+    .song-search-mode button {
+      flex: 1;
+      min-height: 44px;
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      background: var(--bg);
+      color: var(--muted);
+      font-size: 15px;
+      font-family: inherit;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .song-search-mode button.active {
+      border-color: var(--accent);
+      color: var(--text);
+      background: var(--accent-glow);
+    }
     .song-row-actions { display:flex; gap:8px; flex-shrink:0; }
     .song-action-btn { background:none; border:1px solid var(--border); border-radius:8px; color:var(--muted); font-size:16px; padding:6px 10px; cursor:pointer; touch-action:manipulation; }
 
@@ -2239,7 +2258,7 @@
     <button class="btn-refresh" id="btn-refresh" title="Refresh app">↺</button>
     <button class="btn-fullscreen" id="btn-fs-start" title="Full screen">⛶</button>
   </div>
-  <div class="version-badge">V 4.94</div>
+  <div class="version-badge">V 4.95</div>
 
   <script>
     window.retryHeroPhoto = function(img) {
@@ -2498,6 +2517,10 @@
   </div>
   <div class="groups-scroll">
     <div style="padding:6px 16px 0;">
+      <div class="song-search-mode" id="song-library-search-mode">
+        <button type="button" class="active" data-mode="text">Text</button>
+        <button type="button" data-mode="meaning">Meaning</button>
+      </div>
       <div class="song-search-wrap">
         <input id="song-library-search" class="song-search-input" type="search"
                placeholder="Search title or lyrics…" autocomplete="off" autocorrect="off" spellcheck="false">
@@ -7630,6 +7653,7 @@ function openSongLibrary(gid, isAdmin) {
   document.getElementById('group-detail-screen').classList.remove('active');
   document.getElementById('song-library-screen').classList.add('active');
   songLibrarySearchQuery = '';
+  setSongLibrarySearchMode('text');
   const searchInp = document.getElementById('song-library-search');
   if (searchInp) searchInp.value = '';
   syncSongSearchClear(searchInp);
@@ -7683,6 +7707,7 @@ async function loadSongLibrary(gid, isAdmin) {
       row.dataset.songId = doc.id;
       row.dataset.alpha = (song.name || '').replace(/^Legacy\s*-\s*/i, '');
       row.dataset.searchName = song.name || '';
+      row.dataset.libOrder = String(parent.querySelectorAll('.song-row').length);
       row.innerHTML = `
         <div class="song-row-icon">🎵</div>
         <div class="song-row-info">
@@ -7871,7 +7896,7 @@ async function exportSongLibraryToExcel(gid) {
 }
 
 async function openLibrarySong(songId, song) {
-  chartFindQuery = songSearchTerms(songLibrarySearchQuery).length ? songLibrarySearchQuery : '';
+  chartFindQuery = (songLibrarySearchMode === 'text' && songSearchTerms(songLibrarySearchQuery).length) ? songLibrarySearchQuery : '';
   setLoading(true, 'Opening song…');
   try {
     let pdfData   = null;
@@ -9026,6 +9051,9 @@ document.getElementById('song-library-search').addEventListener('input', e => {
   syncSongSearchClear(e.target);
   applySongLibraryFilters();
 });
+document.querySelectorAll('#song-library-search-mode button').forEach(btn => {
+  btn.addEventListener('click', () => setSongLibrarySearchMode(btn.dataset.mode));
+});
 document.getElementById('setlist-song-search').addEventListener('input', e => {
   setlistSongSearchQuery = e.target.value || '';
   syncSongSearchClear(e.target);
@@ -9786,6 +9814,7 @@ let setlistLibrarySongs  = [];  // [{ id, name }]  — cached from Firestore
 let setlistAlphaFilter   = '';  // '' = no filter, 'A'–'Z' = filtered
 let songLibraryAlphaFilter = '';  // '' = no filter, 'A'–'Z' = filtered
 let songLibrarySearchQuery = '';
+let songLibrarySearchMode = 'text';
 let setlistSongSearchQuery = '';
 let _songSearchText = {};
 let _songSearchReady = {};
@@ -10022,36 +10051,156 @@ async function indexGroupSongLyrics(gid, songs) {
     }
   });
   await Promise.all(workers);
-  if (gen === _songSearchIndexGen) setSongSearchStatus('');
+  if (gen === _songSearchIndexGen) {
+    setSongSearchStatus('');
+    applySongLibraryFilters();
+  }
+}
+const MEANING_STOP = new Set(['the','a','an','to','of','and','for','in','on','at','is','are','was','be','with','from','that','this','his','her','our','my','your','speaks','speak','about','song','songs']);
+function songMeaningRecord(songId) {
+  return (window.SONG_MEANINGS && window.SONG_MEANINGS[songId]) || null;
+}
+function meaningHaystack(songId, name, lyrics) {
+  const rec = songMeaningRecord(songId);
+  return normalizeSongSearch([
+    name || '',
+    rec && rec.summary,
+    rec && (rec.themes || []).join(' '),
+    rec && (rec.refs || []).join(' '),
+    lyrics || ''
+  ].filter(Boolean).join(' '));
+}
+function expandMeaningQuery(query) {
+  const raw = normalizeSongSearch(query);
+  const terms = new Set(songSearchTerms(query).filter(t => t.length > 2 && !MEANING_STOP.has(t)));
+  const refs = new Set();
+  const phrases = [];
+  if (raw) phrases.push(raw);
+  (window.MEANING_TOPICS || []).forEach(topic => {
+    const hit = (topic.triggers || []).some(trig => raw.includes(normalizeSongSearch(trig)));
+    if (!hit) return;
+    (topic.terms || []).forEach(term => {
+      const n = normalizeSongSearch(term);
+      if (n) phrases.push(n);
+      n.split(' ').forEach(part => { if (part.length > 2 && !MEANING_STOP.has(part)) terms.add(part); });
+    });
+    (topic.refs || []).forEach(ref => refs.add(normalizeSongSearch(ref)));
+  });
+  return { raw, terms: [...terms], phrases, refs: [...refs] };
+}
+function meaningScoreForSong(songId, name, lyrics, query) {
+  const expanded = expandMeaningQuery(query);
+  if (!expanded.raw) return 0;
+  const rec = songMeaningRecord(songId);
+  const hay = meaningHaystack(songId, name, lyrics);
+  const summary = normalizeSongSearch((rec && rec.summary) || '');
+  const themes = normalizeSongSearch(((rec && rec.themes) || []).join(' '));
+  const refs = normalizeSongSearch(((rec && rec.refs) || []).join(' '));
+  let score = 0;
+  expanded.phrases.forEach(phrase => {
+    if (phrase.length < 4) return;
+    if (themes.includes(phrase)) score += 14;
+    else if (summary.includes(phrase)) score += 10;
+    else if (hay.includes(phrase)) score += 6;
+  });
+  expanded.refs.forEach(ref => {
+    const songRefs = (rec && rec.refs) || [];
+    const hit = songRefs.some(songRef => {
+      const n = normalizeSongSearch(songRef);
+      return n === ref || n.startsWith(ref + ' ');
+    });
+    if (hit) score += 12;
+  });
+  expanded.terms.forEach(term => {
+    if (themes.includes(term)) score += 6;
+    else if (summary.includes(term)) score += 4;
+    else if (refs.includes(term)) score += 5;
+    else if (hay.includes(term)) score += 1;
+  });
+  if (normalizeSongSearch(name).includes(expanded.raw)) score += 8;
+  return score;
+}
+function setSongHit(row, text) {
+  let hit = row.querySelector('.song-row-hit');
+  if (text) {
+    if (!hit) {
+      hit = document.createElement('div');
+      hit.className = 'song-row-hit';
+      row.querySelector('.song-row-info')?.appendChild(hit);
+    }
+    hit.textContent = text;
+  } else if (hit) {
+    hit.remove();
+  }
+}
+function restoreSongLibraryOrder() {
+  const listEl = document.getElementById('song-library-list');
+  if (!listEl) return;
+  const currentRows = [...listEl.children].filter(el => el.classList && el.classList.contains('song-row'));
+  currentRows.sort((a, b) => Number(a.dataset.libOrder || 0) - Number(b.dataset.libOrder || 0));
+  const firstLegacy = document.getElementById('song-legacy-rows')?.previousElementSibling;
+  currentRows.forEach(row => listEl.insertBefore(row, firstLegacy || null));
+  const legacyRows = document.getElementById('song-legacy-rows');
+  if (legacyRows) {
+    [...legacyRows.querySelectorAll('.song-row')]
+      .sort((a, b) => Number(a.dataset.libOrder || 0) - Number(b.dataset.libOrder || 0))
+      .forEach(row => legacyRows.appendChild(row));
+  }
+}
+function setSongLibrarySearchMode(mode) {
+  songLibrarySearchMode = mode === 'meaning' ? 'meaning' : 'text';
+  document.querySelectorAll('#song-library-search-mode button').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.mode === songLibrarySearchMode);
+  });
+  const inp = document.getElementById('song-library-search');
+  if (inp) inp.placeholder = songLibrarySearchMode === 'meaning'
+    ? 'Search by meaning, like woman at the well…'
+    : 'Search title or lyrics…';
+  applySongLibraryFilters();
 }
 function applySongLibraryFilters() {
   const query = songLibrarySearchQuery;
   const letter = songLibraryAlphaFilter;
   const searching = !!songSearchTerms(query).length;
+  const meaningMode = songLibrarySearchMode === 'meaning';
+  const listEl = document.getElementById('song-library-list');
+  if (!meaningMode || !searching) restoreSongLibraryOrder();
+  const scored = [];
   document.querySelectorAll('#song-library-list .song-row').forEach(row => {
     const name = row.dataset.searchName || row.querySelector('.song-row-name')?.textContent || '';
     const lyrics = _songSearchText[row.dataset.songId] || '';
     const alphaLabel = (row.dataset.alpha || name).toUpperCase();
     const alphaOk = !letter || alphaLabel.startsWith(letter);
+    const inLegacy = !!row.closest('#song-legacy-rows');
+    if (meaningMode && searching) {
+      const score = inLegacy ? 0 : meaningScoreForSong(row.dataset.songId, name, lyrics, query);
+      const searchOk = score >= 8;
+      row.style.display = alphaOk && searchOk ? '' : 'none';
+      const rec = songMeaningRecord(row.dataset.songId);
+      setSongHit(row, searchOk && rec ? rec.summary : '');
+      if (alphaOk && searchOk) scored.push({ row, score });
+      return;
+    }
     const searchOk = songMatchesSearch(name, lyrics, query);
     row.style.display = alphaOk && searchOk ? '' : 'none';
-    let hit = row.querySelector('.song-row-hit');
     const snippet = searching && searchOk ? lyricSearchSnippet(lyrics, query, name) : '';
-    if (snippet) {
-      if (!hit) {
-        hit = document.createElement('div');
-        hit.className = 'song-row-hit';
-        row.querySelector('.song-row-info')?.appendChild(hit);
-      }
-      hit.textContent = snippet;
-    } else if (hit) {
-      hit.remove();
-    }
+    setSongHit(row, snippet);
   });
+  if (meaningMode && searching && listEl) {
+    scored.sort((a, b) => b.score - a.score || String(a.row.dataset.searchName).localeCompare(String(b.row.dataset.searchName)));
+    const keep = scored.slice(0, 8);
+    const keepSet = new Set(keep.map(x => x.row));
+    scored.forEach(item => { if (!keepSet.has(item.row)) item.row.style.display = 'none'; });
+    const firstLegacy = document.getElementById('song-legacy-rows')?.previousElementSibling;
+    keep.forEach(item => listEl.insertBefore(item.row, firstLegacy || null));
+    setSongSearchStatus(keep.length ? `${keep.length} closest meaning match${keep.length === 1 ? '' : 'es'}` : 'No close meaning matches');
+  } else if (!searching) {
+    setSongSearchStatus('');
+  }
   const legacyRows = document.getElementById('song-legacy-rows');
   const toggleBtn = legacyRows && legacyRows.previousElementSibling;
   if (legacyRows && searching) {
-    const any = [...legacyRows.querySelectorAll('.song-row')].some(r => r.style.display !== 'none');
+    const any = !meaningMode && [...legacyRows.querySelectorAll('.song-row')].some(r => r.style.display !== 'none');
     legacyRows.style.display = any ? '' : 'none';
     if (toggleBtn && toggleBtn.classList.contains('archive-toggle-btn')) toggleBtn.style.display = any ? '' : 'none';
   } else if (legacyRows) {

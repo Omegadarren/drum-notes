@@ -1689,7 +1689,8 @@
     }
     .song-search-wrap.has-text .song-search-clear { display: flex; }
     .song-search-clear:active { background: var(--press-bg); }
-    .song-search-status { font-size: 12px; color: var(--muted); padding: 2px 2px 4px; min-height: 16px; }
+    .song-search-status { font-size: 12px; color: var(--muted); padding: 2px 2px 4px; min-height: 16px; line-height: 1.35; }
+    .song-search-status.spell-hint { font-size: 14px; color: var(--text); cursor: pointer; }
     .song-search-mode { display: flex; gap: 8px; margin: 8px 0 0; }
     .song-search-mode button {
       flex: 1;
@@ -2258,7 +2259,7 @@
     <button class="btn-refresh" id="btn-refresh" title="Refresh app">↺</button>
     <button class="btn-fullscreen" id="btn-fs-start" title="Full screen">⛶</button>
   </div>
-  <div class="version-badge">V 4.96</div>
+  <div class="version-badge">V 4.97</div>
 
   <script>
     window.retryHeroPhoto = function(img) {
@@ -2452,7 +2453,7 @@
       <div class="field-label" style="margin-top:8px;">Song Library</div>
       <div class="song-search-wrap">
         <input id="setlist-song-search" class="song-search-input" type="search"
-               placeholder="Search title or lyrics…" autocomplete="off" autocorrect="off" spellcheck="false">
+               placeholder="Search title or lyrics…" autocomplete="off" autocorrect="off" spellcheck="true">
         <button type="button" class="song-search-clear" data-search="setlist-song-search" aria-label="Clear search">✕</button>
       </div>
       <div id="setlist-song-search-status" class="song-search-status"></div>
@@ -2523,7 +2524,7 @@
       </div>
       <div class="song-search-wrap">
         <input id="song-library-search" class="song-search-input" type="search"
-               placeholder="Search title or lyrics…" autocomplete="off" autocorrect="off" spellcheck="false">
+               placeholder="Search title or lyrics…" autocomplete="off" autocorrect="off" spellcheck="true">
         <button type="button" class="song-search-clear" data-search="song-library-search" aria-label="Clear search">✕</button>
       </div>
       <div id="song-library-search-status" class="song-search-status"></div>
@@ -9065,6 +9066,12 @@ document.querySelectorAll('.song-search-clear').forEach(btn => {
     clearSongSearchInput(document.getElementById(btn.dataset.search));
   });
 });
+document.getElementById('song-library-search-status').addEventListener('click', () => {
+  applySongSearchSuggestion('song-library-search', document.getElementById('song-library-search-status').dataset.suggestion);
+});
+document.getElementById('setlist-song-search-status').addEventListener('click', () => {
+  applySongSearchSuggestion('setlist-song-search', document.getElementById('setlist-song-search-status').dataset.suggestion);
+});
 document.getElementById('btn-export-songs').addEventListener('click', () => {
   if (!currentGroupId) return;
   exportSongLibraryToExcel(currentGroupId);
@@ -9819,6 +9826,7 @@ let setlistSongSearchQuery = '';
 let _songSearchText = {};
 let _songSearchReady = {};
 let _songSearchIndexGen = 0;
+let _songSearchIndexing = false;
 
 let chartFindQuery = '';
 function searchCacheKey(gid, songId) {
@@ -9939,9 +9947,126 @@ function lyricSearchSnippet(lyrics, query, name) {
 }
 function setSongSearchStatus(text) {
   ['song-library-search-status', 'setlist-song-search-status'].forEach(id => {
-    const el = document.getElementById(id);
-    if (el) el.textContent = text || '';
+    setSongSearchStatusEl(id, text);
   });
+}
+function setSongSearchStatusEl(id, text, suggestion) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.textContent = text || '';
+  el.dataset.suggestion = suggestion || '';
+  el.classList.toggle('spell-hint', !!suggestion);
+}
+function songSearchEditDistance(a, b) {
+  a = String(a || '');
+  b = String(b || '');
+  if (a === b) return 0;
+  const al = a.length;
+  const bl = b.length;
+  if (!al) return bl;
+  if (!bl) return al;
+  if (Math.abs(al - bl) > 3) return 99;
+  const prev = new Array(bl + 1);
+  const cur = new Array(bl + 1);
+  for (let j = 0; j <= bl; j++) prev[j] = j;
+  for (let i = 1; i <= al; i++) {
+    cur[0] = i;
+    const ca = a.charCodeAt(i - 1);
+    for (let j = 1; j <= bl; j++) {
+      const cost = ca === b.charCodeAt(j - 1) ? 0 : 1;
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+    }
+    for (let j = 0; j <= bl; j++) prev[j] = cur[j];
+  }
+  return prev[bl];
+}
+function songSearchMaxEdits(word) {
+  if (!word || word.length < 4) return 0;
+  if (word.length <= 5) return 1;
+  return 2;
+}
+function addSongSearchVocabWords(vocab, text) {
+  normalizeSongSearch(text).split(' ').forEach(word => {
+    if (word.length < 3) return;
+    vocab.set(word, (vocab.get(word) || 0) + 1);
+  });
+}
+function songSearchVocabulary(includeMeanings) {
+  const vocab = new Map();
+  document.querySelectorAll('#song-library-list .song-row').forEach(row => {
+    addSongSearchVocabWords(vocab, row.dataset.searchName || row.querySelector('.song-row-name')?.textContent || '');
+    addSongSearchVocabWords(vocab, _songSearchText[row.dataset.songId] || '');
+  });
+  (setlistLibrarySongs || []).forEach(song => {
+    addSongSearchVocabWords(vocab, song.name || '');
+    addSongSearchVocabWords(vocab, _songSearchText[song.id] || song.searchText || '');
+  });
+  if (includeMeanings && window.SONG_MEANINGS) {
+    Object.values(window.SONG_MEANINGS).forEach(rec => {
+      addSongSearchVocabWords(vocab, rec && rec.summary);
+      ((rec && rec.themes) || []).forEach(theme => addSongSearchVocabWords(vocab, theme));
+    });
+    (window.MEANING_TOPICS || []).forEach(topic => {
+      (topic.triggers || []).forEach(trig => addSongSearchVocabWords(vocab, trig));
+      (topic.terms || []).forEach(term => addSongSearchVocabWords(vocab, term));
+    });
+  }
+  return vocab;
+}
+function closestSongSearchWord(term, vocab) {
+  if (!term || vocab.has(term)) return '';
+  const max = songSearchMaxEdits(term);
+  if (!max) return '';
+  let best = '';
+  let bestDist = max + 1;
+  let bestCount = 0;
+  vocab.forEach((count, word) => {
+    if (Math.abs(word.length - term.length) > max) return;
+    const dist = songSearchEditDistance(term, word);
+    if (dist < bestDist || (dist === bestDist && count > bestCount) || (dist === bestDist && count === bestCount && word.length > best.length)) {
+      best = word;
+      bestDist = dist;
+      bestCount = count;
+    }
+  });
+  return bestDist <= max ? best : '';
+}
+function songSearchSpellingSuggestion(query, includeMeanings) {
+  const terms = songSearchTerms(query);
+  if (!terms.length) return '';
+  const vocab = songSearchVocabulary(includeMeanings);
+  let changed = false;
+  const next = terms.map(term => {
+    if (vocab.has(term)) return term;
+    const close = closestSongSearchWord(term, vocab);
+    if (!close) return term;
+    changed = true;
+    return close;
+  });
+  return changed ? next.join(' ') : '';
+}
+function songSearchEmptyReason(query, mode) {
+  const typed = String(query || '').trim();
+  const suggestion = songSearchSpellingSuggestion(typed, mode === 'meaning');
+  const quoted = `"${typed}"`;
+  if (suggestion) {
+    const lead = mode === 'meaning'
+      ? `No close meaning matches for ${quoted}.`
+      : `No songs match ${quoted}.`;
+    return { text: `${lead} Did you mean "${suggestion}"?`, suggestion };
+  }
+  if (mode === 'meaning') return { text: `No close meaning matches for ${quoted}.`, suggestion: '' };
+  return { text: `No songs match ${quoted}.`, suggestion: '' };
+}
+function songLibraryLyricsPending() {
+  return !!_songSearchIndexing;
+}
+function applySongSearchSuggestion(inputId, suggestion) {
+  const input = document.getElementById(inputId);
+  if (!input || !suggestion) return;
+  input.value = suggestion;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.focus();
 }
 async function clearSongSearchText(gid, songId) {
   delete _songSearchText[songId];
@@ -10029,7 +10154,8 @@ async function indexOneSongLyrics(gid, song) {
 async function indexGroupSongLyrics(gid, songs) {
   const gen = ++_songSearchIndexGen;
   const list = (songs || []).filter(s => s && s.id);
-  if (!list.length) { setSongSearchStatus(''); return; }
+  _songSearchIndexing = true;
+  if (!list.length) { _songSearchIndexing = false; setSongSearchStatus(''); return; }
   let done = 0;
   setSongSearchStatus(`Reading lyrics… 0 of ${list.length}`);
   for (const song of list) {
@@ -10038,22 +10164,26 @@ async function indexGroupSongLyrics(gid, songs) {
   applySongLibraryFilters();
   renderAvailableSongs();
   const queue = list.slice();
-  const workers = Array.from({ length: Math.min(3, queue.length) }, async () => {
-    while (queue.length && gen === _songSearchIndexGen) {
-      const song = queue.shift();
-      try { await indexOneSongLyrics(gid, song); } catch {}
-      done++;
-      if (gen === _songSearchIndexGen) {
-        setSongSearchStatus(done < list.length ? `Reading lyrics… ${done} of ${list.length}` : '');
-        applySongLibraryFilters();
-        renderAvailableSongs();
+  try {
+    const workers = Array.from({ length: Math.min(3, queue.length) }, async () => {
+      while (queue.length && gen === _songSearchIndexGen) {
+        const song = queue.shift();
+        try { await indexOneSongLyrics(gid, song); } catch {}
+        done++;
+        if (gen === _songSearchIndexGen) {
+          setSongSearchStatus(done < list.length ? `Reading lyrics… ${done} of ${list.length}` : '');
+          applySongLibraryFilters();
+          renderAvailableSongs();
+        }
       }
+    });
+    await Promise.all(workers);
+  } finally {
+    if (gen === _songSearchIndexGen) {
+      _songSearchIndexing = false;
+      setSongSearchStatus('');
+      applySongLibraryFilters();
     }
-  });
-  await Promise.all(workers);
-  if (gen === _songSearchIndexGen) {
-    setSongSearchStatus('');
-    applySongLibraryFilters();
   }
 }
 const MEANING_STOP = new Set(['the','a','an','to','of','and','for','in','on','at','is','are','was','be','with','from','that','this','his','her','our','my','your','speaks','speak','about','song','songs']);
@@ -10296,9 +10426,22 @@ function applySongLibraryFilters() {
     scored.forEach(item => { if (!keepSet.has(item.row)) item.row.style.display = 'none'; });
     const firstLegacy = document.getElementById('song-legacy-rows')?.previousElementSibling;
     keep.forEach(item => listEl.insertBefore(item.row, firstLegacy || null));
-    setSongSearchStatus(keep.length ? `${keep.length} closest meaning match${keep.length === 1 ? '' : 'es'}` : 'No close meaning matches');
+    if (keep.length) {
+      setSongSearchStatusEl('song-library-search-status', `${keep.length} closest meaning match${keep.length === 1 ? '' : 'es'}`);
+    } else if (!songLibraryLyricsPending()) {
+      const reason = songSearchEmptyReason(query, 'meaning');
+      setSongSearchStatusEl('song-library-search-status', reason.text, reason.suggestion);
+    }
   } else if (!searching) {
-    setSongSearchStatus('');
+    setSongSearchStatusEl('song-library-search-status', '');
+  } else {
+    const visible = [...document.querySelectorAll('#song-library-list .song-row')].some(row => row.style.display !== 'none');
+    if (visible) {
+      setSongSearchStatusEl('song-library-search-status', '');
+    } else if (!songLibraryLyricsPending()) {
+      const reason = songSearchEmptyReason(query, 'text');
+      setSongSearchStatusEl('song-library-search-status', reason.text, reason.suggestion);
+    }
   }
   const legacyRows = document.getElementById('song-legacy-rows');
   const toggleBtn = legacyRows && legacyRows.previousElementSibling;
@@ -10379,12 +10522,19 @@ function renderAvailableSongs() {
     return alphaOk && searchOk;
   });
   if (!filtered.length) {
-    const why = setlistSongSearchQuery
-      ? `No songs match "${setlistSongSearchQuery}"`
-      : `No songs starting with "${setlistAlphaFilter}"`;
-    availEl.innerHTML = `<div class="groups-empty" style="padding:14px;font-size:15px;">${esc(why)}</div>`;
+    const reason = setlistSongSearchQuery
+      ? songSearchEmptyReason(setlistSongSearchQuery, 'text')
+      : { text: `No songs starting with "${setlistAlphaFilter}"`, suggestion: '' };
+    setSongSearchStatusEl('setlist-song-search-status', setlistSongSearchQuery ? reason.text : '', reason.suggestion);
+    availEl.innerHTML = `<div class="groups-empty" style="padding:14px;font-size:15px;"${reason.suggestion ? ` data-suggestion="${esc(reason.suggestion)}"` : ''}>${esc(reason.text)}</div>`;
+    const empty = availEl.querySelector('.groups-empty');
+    if (empty && reason.suggestion) {
+      empty.style.cursor = 'pointer';
+      empty.addEventListener('click', () => applySongSearchSuggestion('setlist-song-search', reason.suggestion));
+    }
     return;
   }
+  setSongSearchStatusEl('setlist-song-search-status', '');
   availEl.innerHTML = '';
   filtered.forEach(({ id, name }) => {
     const row = document.createElement('div');

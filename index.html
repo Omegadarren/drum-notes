@@ -2259,7 +2259,7 @@
     <button class="btn-refresh" id="btn-refresh" title="Refresh app">↺</button>
     <button class="btn-fullscreen" id="btn-fs-start" title="Full screen">⛶</button>
   </div>
-  <div class="version-badge">V 4.97</div>
+  <div class="version-badge">V 4.98</div>
 
   <script>
     window.retryHeroPhoto = function(img) {
@@ -7715,10 +7715,11 @@ async function loadSongLibrary(gid, isAdmin) {
           <div class="song-row-name">${esc(song.name)}</div>
           <div class="song-row-meta">${count > 0 ? `🎤 Played ${count}×` : 'Tap to open'}</div>
         </div>
-        ${(isAdmin || count > 0) ? `
+        ${(isAdmin || count > 0 || canManageGroup(gid)) ? `
         <button class="setlist-ctx-btn" title="Actions">···</button>
         <div class="setlist-ctx-menu">
           ${count > 0 ? `<button data-action="history">🎤 Play history</button>` : ''}
+          ${canManageGroup(gid) ? `<button data-action="addsetlist">➕ Add to setlist</button>` : ''}
           ${isAdmin ? `<button data-action="arrange">✂️ Arrange sections</button>` : ''}
           ${isAdmin ? `<button data-action="replace">🔄 Replace PDF</button>` : ''}
           ${isAdmin ? `<button data-action="rename">✏️ Rename</button>` : ''}
@@ -7732,7 +7733,7 @@ async function loadSongLibrary(gid, isAdmin) {
       row.querySelector('.group-row-arrow').addEventListener('click', e => { e.stopPropagation(); openSong(); });
       row.addEventListener('click', openSong);
 
-      if (isAdmin || count > 0) {
+      if (isAdmin || count > 0 || canManageGroup(gid)) {
         row.querySelector('.setlist-ctx-btn').addEventListener('click', e => {
           e.stopPropagation();
           const isOpen = row.classList.contains('ctx-open');
@@ -7741,6 +7742,13 @@ async function loadSongLibrary(gid, isAdmin) {
           if (!isOpen) row.classList.add('ctx-open');
         });
       }
+
+      const addSetlistBtn = row.querySelector('[data-action="addsetlist"]');
+      if (addSetlistBtn) addSetlistBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        row.classList.remove('ctx-open');
+        openAddToSetlistPicker({ id: doc.id, name: song.name });
+      });
 
       if (count > 0) {
         row.querySelector('[data-action="history"]').addEventListener('click', e => {
@@ -10689,9 +10697,9 @@ function currentViewerSong() {
   return { id: songId, name: songName };
 }
 
-async function openAddToSetlistPicker() {
-  const song = currentViewerSong();
-  const gid = (currentSession() && currentSession().groupId) || currentGroupId;
+async function openAddToSetlistPicker(songArg) {
+  const song = songArg && songArg.id ? songArg : currentViewerSong();
+  const gid = currentGroupId || (currentSession() && currentSession().groupId);
   if (!song || !gid) return;
   if (!canManageGroup(gid)) {
     hint('Only admins and worship leaders can edit setlists.', 2500);
@@ -10708,7 +10716,6 @@ async function openAddToSetlistPicker() {
     snap.forEach(doc => {
       const sl = doc.data() || {};
       if (sl.archived || sl.performed) return;
-      if (!sl.songIds || !sl.songIds.length) return;
       rows.push({ id: doc.id, sl });
     });
     if (!rows.length) {
@@ -10717,8 +10724,9 @@ async function openAddToSetlistPicker() {
     }
     listEl.innerHTML = '';
     rows.forEach(({ id, sl }) => {
-      const already = sl.songIds.includes(song.id);
-      const count = sl.songIds.length;
+      const songIds = sl.songIds || [];
+      const already = songIds.includes(song.id);
+      const count = songIds.length;
       const row = document.createElement('div');
       row.className = 'setlist-row';
       row.innerHTML = `

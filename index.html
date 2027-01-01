@@ -2258,7 +2258,7 @@
     <button class="btn-refresh" id="btn-refresh" title="Refresh app">↺</button>
     <button class="btn-fullscreen" id="btn-fs-start" title="Full screen">⛶</button>
   </div>
-  <div class="version-badge">V 4.95</div>
+  <div class="version-badge">V 4.96</div>
 
   <script>
     window.retryHeroPhoto = function(img) {
@@ -10060,6 +10060,12 @@ const MEANING_STOP = new Set(['the','a','an','to','of','and','for','in','on','at
 function songMeaningRecord(songId) {
   return (window.SONG_MEANINGS && window.SONG_MEANINGS[songId]) || null;
 }
+function meaningHasPhrase(text, phrase) {
+  const n = normalizeSongSearch(text);
+  const p = normalizeSongSearch(phrase);
+  if (!n || !p) return false;
+  return (' ' + n + ' ').includes(' ' + p + ' ');
+}
 function meaningHaystack(songId, name, lyrics) {
   const rec = songMeaningRecord(songId);
   return normalizeSongSearch([
@@ -10082,7 +10088,7 @@ function expandMeaningQuery(query) {
     (topic.terms || []).forEach(term => {
       const n = normalizeSongSearch(term);
       if (n) phrases.push(n);
-      n.split(' ').forEach(part => { if (part.length > 2 && !MEANING_STOP.has(part)) terms.add(part); });
+      if (n && !n.includes(' ') && n.length > 2 && !MEANING_STOP.has(n)) terms.add(n);
     });
     (topic.refs || []).forEach(ref => refs.add(normalizeSongSearch(ref)));
   });
@@ -10099,9 +10105,9 @@ function meaningScoreForSong(songId, name, lyrics, query) {
   let score = 0;
   expanded.phrases.forEach(phrase => {
     if (phrase.length < 4) return;
-    if (themes.includes(phrase)) score += 14;
-    else if (summary.includes(phrase)) score += 10;
-    else if (hay.includes(phrase)) score += 6;
+    if (meaningHasPhrase(themes, phrase)) score += 14;
+    else if (meaningHasPhrase(summary, phrase)) score += 10;
+    else if (meaningHasPhrase(hay, phrase)) score += 6;
   });
   expanded.refs.forEach(ref => {
     const songRefs = (rec && rec.refs) || [];
@@ -10112,13 +10118,111 @@ function meaningScoreForSong(songId, name, lyrics, query) {
     if (hit) score += 12;
   });
   expanded.terms.forEach(term => {
-    if (themes.includes(term)) score += 6;
-    else if (summary.includes(term)) score += 4;
-    else if (refs.includes(term)) score += 5;
-    else if (hay.includes(term)) score += 1;
+    if (meaningHasPhrase(themes, term)) score += 6;
+    else if (meaningHasPhrase(summary, term)) score += 4;
+    else if (meaningHasPhrase(refs, term)) score += 5;
+    else if (meaningHasPhrase(hay, term)) score += 1;
   });
-  if (normalizeSongSearch(name).includes(expanded.raw)) score += 8;
+  if (meaningHasPhrase(name, expanded.raw)) score += 8;
   return score;
+}
+function meaningTermVariants(term) {
+  const map = {
+    freedom: ['freedom', 'free', 'freed', 'freely', 'chain', 'chains', 'deliverance'],
+    free: ['free', 'freed', 'freedom', 'freely', 'chain', 'chains'],
+    thirst: ['thirst', 'thirsty', 'drink'],
+    thirsty: ['thirsty', 'thirst', 'drink'],
+    risen: ['risen', 'raised', 'resurrection', 'rose'],
+    resurrection: ['resurrection', 'risen', 'raised', 'grave'],
+    healing: ['healing', 'healed', 'heal', 'whole'],
+    forgiven: ['forgiven', 'forgiveness', 'forgive'],
+    forgiveness: ['forgiveness', 'forgiven', 'forgive', 'pardon']
+  };
+  return map[term] || [term];
+}
+function meaningTextScore(text, expanded) {
+  const n = normalizeSongSearch(text);
+  if (!n) return 0;
+  let score = 0;
+  expanded.phrases.forEach(phrase => {
+    if (phrase.length >= 4 && meaningHasPhrase(text, phrase)) score += 8;
+  });
+  expanded.terms.forEach(term => {
+    if (meaningTermVariants(term).some(v => meaningHasPhrase(text, v))) score += 4;
+  });
+  return score;
+}
+function matchingMeaningTopics(query) {
+  const raw = normalizeSongSearch(query);
+  return (window.MEANING_TOPICS || []).filter(topic =>
+    (topic.triggers || []).some(trig => raw.includes(normalizeSongSearch(trig)))
+  );
+}
+function meaningTopicLabel(query, topics) {
+  const raw = normalizeSongSearch(query);
+  let best = '';
+  topics.forEach(topic => {
+    (topic.triggers || []).forEach(trig => {
+      const n = normalizeSongSearch(trig);
+      if (n && raw.includes(n) && n.length > best.length) best = trig;
+    });
+  });
+  return best;
+}
+function meaningMatchReason(songId, name, lyrics, query) {
+  const rec = songMeaningRecord(songId);
+  if (!rec) return '';
+  const expanded = expandMeaningQuery(query);
+  const sentences = String(rec.summary || '').replace(/([.!?])\s+/g, '$1\n').split('\n').map(s => s.trim()).filter(Boolean);
+  let bestSentence = sentences[0] || rec.summary || '';
+  let bestScore = meaningTextScore(bestSentence, expanded);
+  sentences.forEach(sentence => {
+    const score = meaningTextScore(sentence, expanded);
+    if (score > bestScore) {
+      bestScore = score;
+      bestSentence = sentence;
+    }
+  });
+  if (bestScore <= 0) {
+    const themeBits = (rec.themes || []).flatMap(theme => normalizeSongSearch(theme).split(' ').filter(part => part.length > 3));
+    const relevantBits = themeBits.filter(part =>
+      expanded.terms.includes(part) || expanded.phrases.some(phrase => meaningHasPhrase(phrase, part) || meaningHasPhrase(part, phrase))
+    );
+    sentences.forEach(sentence => {
+      const score = relevantBits.filter(part => meaningHasPhrase(sentence, part)).length;
+      if (score > bestScore) {
+        bestScore = score;
+        bestSentence = sentence;
+      }
+    });
+  }
+  if (bestScore <= 0 && lyrics) {
+    const lines = String(lyrics).split('\n').map(s => s.trim()).filter(Boolean);
+    lines.forEach(line => {
+      const score = meaningTextScore(line, expanded);
+      if (score > bestScore) {
+        bestScore = score;
+        bestSentence = line;
+      }
+    });
+  }
+  const topics = matchingMeaningTopics(query);
+  const topicLabel = meaningTopicLabel(query, topics);
+  const matchedRef = (rec.refs || []).find(songRef =>
+    expanded.refs.some(ref => {
+      const n = normalizeSongSearch(songRef);
+      return n === ref || n.startsWith(ref + ' ');
+    })
+  );
+  if (topicLabel && matchedRef) return `Related to ${topicLabel} (${matchedRef}): ${bestSentence}`;
+  if (topicLabel) return `Related to ${topicLabel}: ${bestSentence}`;
+  if (bestScore > 0) return `Related: ${bestSentence}`;
+  const themes = (rec.themes || []).filter(theme => {
+    const n = normalizeSongSearch(theme);
+    return expanded.terms.some(term => meaningTermVariants(term).some(v => meaningHasPhrase(theme, v)));
+  });
+  if (themes.length) return `Related because this song is about ${themes.slice(0, 3).join(', ')}.`;
+  return bestSentence || rec.summary || '';
 }
 function setSongHit(row, text) {
   let hit = row.querySelector('.song-row-hit');
@@ -10176,8 +10280,7 @@ function applySongLibraryFilters() {
       const score = inLegacy ? 0 : meaningScoreForSong(row.dataset.songId, name, lyrics, query);
       const searchOk = score >= 8;
       row.style.display = alphaOk && searchOk ? '' : 'none';
-      const rec = songMeaningRecord(row.dataset.songId);
-      setSongHit(row, searchOk && rec ? rec.summary : '');
+      setSongHit(row, searchOk ? meaningMatchReason(row.dataset.songId, name, lyrics, query) : '');
       if (alphaOk && searchOk) scored.push({ row, score });
       return;
     }

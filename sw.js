@@ -1,5 +1,5 @@
 // BandNotes Service Worker — offline-first shell caching
-const SHELL_CACHE = 'bandnotes-shell-v60';
+const SHELL_CACHE = 'bandnotes-shell-v61';
 const CDN_CACHE   = 'bandnotes-cdn-v2';
 const ASSET_CACHE = 'bandnotes-assets-v1';
 const ALL_CACHES  = [SHELL_CACHE, CDN_CACHE, ASSET_CACHE];

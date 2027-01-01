@@ -343,6 +343,32 @@
     #pdf-input { display: none; }
 
     .modal-actions { display: flex; gap: 12px; justify-content: flex-end; }
+    #btn-profile-signout {
+      white-space: nowrap;
+      line-height: 1.2;
+      padding: 12px 14px;
+    }
+    @media (max-width: 420px) {
+      #profile-modal .modal-actions { flex-direction: column-reverse; }
+      #profile-modal .modal-actions button { width: 100%; }
+    }
+    .join-code-row {
+      display: flex;
+      gap: 10px;
+      align-items: stretch;
+    }
+    #inp-invite-code {
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      font-size: 22px;
+      flex: 1;
+      min-width: 0;
+    }
+    @media (max-width: 420px) {
+      .join-code-row { flex-wrap: wrap; }
+      #inp-invite-code { flex: 1 1 100%; font-size: 24px; letter-spacing: 3px; }
+      .btn-paste-code { width: 100%; }
+    }
 
     .btn-ghost {
       background: transparent;
@@ -507,6 +533,7 @@
 
     .vhdr-title {
       flex: 1;
+      min-width: 0;
       font-size: 20px;
       font-weight: 600;
       white-space: nowrap;
@@ -652,7 +679,7 @@
     .vhdr { transition: background 0.12s; }
     .metro-popover {
       position: absolute;
-      top: calc(var(--hdr) + var(--sat) + 8px);
+      top: calc(var(--viewer-hdr, var(--hdr)) + var(--sat) + 8px);
       left: 50%;
       transform: translateX(-50%);
       background: var(--surface);
@@ -793,15 +820,39 @@
       color: #30d158;
       background: rgba(48,209,88,0.12);
     }
+    #viewer { --viewer-hdr: var(--hdr); }
     @media (max-width: 767px) {
+      #viewer { --viewer-hdr: 104px; }
       #metro-info-label { display: none; }
+      .vhdr {
+        flex-wrap: wrap;
+        height: auto;
+        min-height: calc(var(--viewer-hdr) + var(--sat));
+        align-content: center;
+        padding: calc(var(--sat) + 6px) 8px 8px;
+        gap: 4px 6px;
+      }
+      .vhdr-back { order: 1; padding: 2px 6px; }
+      .vhdr-title { order: 2; flex: 1 1 72px; min-width: 72px; font-size: 16px; }
+      .vhdr-menu { order: 3; }
+      .btn-slide-nav,
+      .slide-counter,
+      .metro-btn,
+      .btn-pencil,
+      .btn-eraser,
+      .btn-undo-redo,
+      .zoom-ctrl,
+      .vhdr .btn-fullscreen,
+      .view-key-select,
+      .vhdr-chip { order: 4; }
+      .vhdr-chip { margin-left: 0; }
     }
 
     /* Dropdown */
 
     .dropdown-menu {
       position: absolute;
-      top: calc(var(--hdr) + var(--sat) + 6px);
+      top: calc(var(--viewer-hdr, var(--hdr)) + var(--sat) + 6px);
       right: 12px;
       background: var(--surface);
       border: 1px solid var(--border);
@@ -839,7 +890,7 @@
     .singer-float {
       display: none;
       position: absolute;
-      top: calc(var(--hdr) + var(--sat) + 8px);
+      top: calc(var(--viewer-hdr, var(--hdr)) + var(--sat) + 8px);
       left: 50%;
       transform: translateX(-50%);
       z-index: 8;
@@ -862,7 +913,7 @@
     .capo-float {
       display: none;
       position: absolute;
-      top: calc(var(--hdr) + var(--sat) + 8px);
+      top: calc(var(--viewer-hdr, var(--hdr)) + var(--sat) + 8px);
       right: 14px;
       z-index: 8;
       pointer-events: none;
@@ -1229,7 +1280,7 @@
     .btn-jump-to:active { background: var(--press-bg); }
     .jump-dropdown {
       position: absolute;
-      top: calc(var(--hdr) + var(--sat) + 6px);
+      top: calc(var(--viewer-hdr, var(--hdr)) + var(--sat) + 6px);
       left: 50%;
       transform: translateX(-50%);
       background: var(--surface);
@@ -2345,7 +2396,7 @@
     <button class="btn-refresh" id="btn-refresh" title="Refresh app">↺</button>
     <button class="btn-fullscreen" id="btn-fs-start" title="Full screen">⛶</button>
   </div>
-  <div class="version-badge">V 5.04</div>
+  <div class="version-badge">V 5.05</div>
 
   <script>
     window.retryHeroPhoto = function(img) {
@@ -2503,11 +2554,10 @@
   <div class="modal-box" style="gap:16px;">
     <div class="modal-title">Join a Group 🔗</div>
     <div class="field-label">Enter invite code</div>
-    <div style="display:flex;gap:10px;align-items:stretch;">
+    <div class="join-code-row">
       <input class="text-input" id="inp-invite-code" type="text"
              placeholder="e.g. DRUMS7" maxlength="8"
-             autocomplete="off" autocorrect="off" spellcheck="false"
-             style="text-transform:uppercase;letter-spacing:4px;font-size:26px;flex:1;">
+             autocomplete="off" autocorrect="off" spellcheck="false">
       <button class="btn-paste-code" id="btn-paste-code">📋 Paste</button>
     </div>
     <div class="modal-actions">
@@ -7899,6 +7949,7 @@ async function loadSongLibrary(gid, isAdmin) {
     // Build play counts + history map: performed setlists containing each songId
     const playCounts  = {};
     const playHistory = {};  // songId -> [{ name, date, ts, singer, key }]
+    const playHistoryByTitle = {};
     const songNames = {};
     snap.forEach(doc => { songNames[doc.id] = cleanSongName((doc.data() && doc.data().name) || ''); });
     setlistSnap.forEach(sldoc => {
@@ -7909,16 +7960,28 @@ async function loadSongLibrary(gid, isAdmin) {
         sl.songIds.forEach((sid, i) => {
           playCounts[sid]  = (playCounts[sid]  || 0) + 1;
           if (!playHistory[sid]) playHistory[sid] = [];
-          playHistory[sid].push({
+          const entry = {
             name: sl.name,
             date: dateStr,
             ts,
             singer: singerNameFromSetlist(sl, sid),
             key: performedKeyForSong(sl, sid, songNames[sid] || '', i),
-          });
+          };
+          playHistory[sid].push(entry);
+          const title = songBaseTitle(songNames[sid] || '').toLowerCase();
+          if (title) {
+            if (!playHistoryByTitle[title]) playHistoryByTitle[title] = [];
+            playHistoryByTitle[title].push(entry);
+          }
         });
       }
     });
+    function historyForSong(songId, songName) {
+      const own = playHistory[songId] || [];
+      if (own.length) return own;
+      const title = songBaseTitle(songName || '').toLowerCase();
+      return (title && playHistoryByTitle[title]) ? playHistoryByTitle[title] : [];
+    }
     const lastPlayById = {};
     const lastPlayByTitle = {};
     Object.keys(playHistory).forEach(sid => {
@@ -7952,8 +8015,8 @@ async function loadSongLibrary(gid, isAdmin) {
     persistCleanSongNames(gid, snap.docs).catch(() => {});
     function renderLibrarySong(doc, parent) {
       const song  = { ...(doc.data() || {}), name: cleanSongName((doc.data() && doc.data().name) || '') };
-      const count = playCounts[doc.id] || 0;
-      const history = playHistory[doc.id] || [];
+      const history = historyForSong(doc.id, song.name);
+      const count = history.length;
       const row  = document.createElement('div');
       row.className = 'song-row';
       row.dataset.songId = doc.id;

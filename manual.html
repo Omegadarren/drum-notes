@@ -515,7 +515,7 @@ hr {
   <div class="cover">
     <div class="cover-title">BandNotes</div>
     <div class="cover-sub">Sheet music, setlists, and notes for your whole band</div>
-    <div class="cover-version">User Manual &nbsp;·&nbsp; V 5.02 &nbsp;·&nbsp; January 2027</div>
+    <div class="cover-version">User Manual &nbsp;·&nbsp; V 5.03 &nbsp;·&nbsp; January 2027</div>
   </div>
 
   <div class="toc">
@@ -800,6 +800,7 @@ hr {
       <tbody>
         <tr><td>🎤 Play history</td><td>Everyone, after the song has been played</td><td>Lists each performed setlist, date, singer, and key.</td></tr>
         <tr><td>➕ Add to setlist</td><td>Admin and worship leader</td><td>Picks an open setlist and places this song at the end. See <a href="#setlists">Setlists</a>.</td></tr>
+        <tr><td>📝 Edit text</td><td>Admin and worship leader</td><td>Opens Edit text mode so you can change chart words. The change is saved with the song.</td></tr>
         <tr><td>✂️ Arrange sections</td><td>Admin and worship leader</td><td>Opens the arrangement editor.</td></tr>
         <tr><td>🔄 Replace PDF</td><td>Admin and worship leader</td><td>Swaps the chart file and keeps notes, tempo, and history.</td></tr>
         <tr><td>✏️ Rename</td><td>Admin and worship leader</td><td>Changes the song name everywhere it appears.</td></tr>
@@ -893,13 +894,23 @@ hr {
         <tr><td>↩ / ↪</td><td>Undo and redo.</td><td>Works for notes and ink. Keyboard: Ctrl+Z and Ctrl+Y.</td></tr>
         <tr><td>− 100% ＋</td><td>Zooms the chart.</td><td>Range is 50% to 300%, in 10% steps. The zoom is saved on this device.</td></tr>
         <tr><td>⛶</td><td>Full screen.</td><td>Hides browser chrome where the device allows it.</td></tr>
-        <tr><td>⋯</td><td>More actions.</td><td>Share notes, note style, capo, print, and clear.</td></tr>
+        <tr><td>⋯</td><td>More actions.</td><td>Share notes, note style, capo, print, and clear. Admins and worship leaders also see Edit text.</td></tr>
         <tr><td>👥 Shared</td><td>Shows notes a bandmate shared.</td><td>Tap the purple chip to view and import them.</td></tr>
       </tbody>
     </table>
 
     <img class="shot" src="manual-img/viewer-menu.png" alt="Viewer more menu">
-    <p class="shot-caption">The ⋯ menu. Admins and worship leaders also see Add to setlist, and Edit setlist when a set is open.</p>
+    <p class="shot-caption">The ⋯ menu. Admins and worship leaders also see Edit text, Add to setlist, and Edit setlist when a set is open.</p>
+
+    <h3>Edit text <span class="badge badge-leader">Leader</span></h3>
+    <p>Use Edit text when the band sings a line differently from the printed chart. The change is saved with the song, so the next time anyone opens that song — from the library or from any setlist — the corrected words are already on the chart. The PDF file itself stays the same, so arrangements and slices still line up. Notes and pencil marks stay on their own layers.</p>
+    <ol class="step-list">
+      <li>In the Song Library, tap <strong>··· → 📝 Edit text</strong>. From the viewer, use <strong>⋯ → Edit text</strong>.</li>
+      <li>The viewer enters Edit text mode. Notes, the pencil, and lasso stay off while this mode is open.</li>
+      <li>Tap a line, type the words you actually sing, then tap <strong>Save</strong>.</li>
+      <li>Tap <strong>Original</strong> to put the printed words back. Tap <strong>Done</strong> to leave Edit text mode.</li>
+    </ol>
+    <p>If the chart is a picture with no selectable words, Edit text cannot change it. Use a typed note, or replace the PDF with a chart that has real text.</p>
 
     <h3>Moving through a set</h3>
     <div class="gesture-grid">
@@ -1165,7 +1176,7 @@ hr {
     </ul>
 
     <h3>Replace PDF <span class="badge badge-leader">Leader</span></h3>
-    <p>Use Replace PDF when you have a corrected chart of the same song. Notes, tempo, play history, and the song name stay. Any saved arrangement is cleared, because the new file may have different pages. After replacing, arrange the new chart if you still need a custom order.</p>
+    <p>Use Replace PDF when you have a corrected chart of the same song. Notes, tempo, play history, and the song name stay. Any saved arrangement and saved text edits are cleared, because the new file may have different pages or words. After replacing, arrange the new chart if you still need a custom order.</p>
     <ol class="step-list">
       <li>In the Song Library, tap <strong>··· → 🔄 Replace PDF</strong>.</li>
       <li>Choose the new file and confirm.</li>
@@ -1253,7 +1264,7 @@ hr {
 
   <hr>
   <div class="manual-footer">
-    <p>BandNotes &nbsp;·&nbsp; V 5.02 &nbsp;·&nbsp; January 2027</p>
+    <p>BandNotes &nbsp;·&nbsp; V 5.03 &nbsp;·&nbsp; January 2027</p>
     <p style="margin-top:6px;font-size:12px;">For support, contact your group admin.</p>
   </div>
 

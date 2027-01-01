@@ -395,6 +395,91 @@
       width: 100%;
       z-index: 20;
     }
+    #viewer.edit-text-mode .ann-layer,
+    #viewer.edit-text-mode .ink-layer,
+    #viewer.edit-text-mode .lasso-layer {
+      visibility: hidden;
+      pointer-events: none;
+    }
+    #viewer.edit-text-mode .btn-pencil,
+    #viewer.edit-text-mode .btn-eraser,
+    #viewer.edit-text-mode #btn-undo,
+    #viewer.edit-text-mode #btn-redo {
+      display: none;
+    }
+    .text-edit-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 14px;
+      background: #1d4ed8;
+      color: #fff;
+      font-size: 14px;
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+    #viewer.edit-text-mode .text-edit-banner { display: flex; }
+    .text-edit-banner button {
+      background: #fff;
+      color: #1d4ed8;
+      border: none;
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .text-edit-bar {
+      display: none;
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 220;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      padding: 10px 12px calc(10px + var(--sab, 0px));
+      gap: 8px;
+      flex-direction: column;
+    }
+    .text-edit-bar.open { display: flex; }
+    .text-edit-orig {
+      font-size: 12px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .text-edit-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .text-edit-row input {
+      flex: 1;
+      min-width: 0;
+      background: var(--bg);
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      color: var(--fg);
+      font-size: 16px;
+      padding: 10px 12px;
+    }
+    .text-edit-row button {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      touch-action: manipulation;
+      flex-shrink: 0;
+    }
+    #btn-text-edit-save { background: #2563eb; color: #fff; }
+    #btn-text-edit-restore { background: var(--press-bg); color: var(--fg); }
+    #btn-text-edit-cancel { background: transparent; color: var(--muted); }
 
     .vhdr {
       height: calc(var(--hdr) + var(--sat));
@@ -826,6 +911,7 @@
     }
     #chord-fab:active { transform: scale(0.92); }
     #viewer.active #chord-fab { display: flex; }
+    #viewer.active.edit-text-mode #chord-fab { display: none; }
 
     #chord-panel {
       position: fixed;
@@ -2259,7 +2345,7 @@
     <button class="btn-refresh" id="btn-refresh" title="Refresh app">↺</button>
     <button class="btn-fullscreen" id="btn-fs-start" title="Full screen">⛶</button>
   </div>
-  <div class="version-badge">V 5.02</div>
+  <div class="version-badge">V 5.03</div>
 
   <script>
     window.retryHeroPhoto = function(img) {
@@ -2784,6 +2870,7 @@
   <div class="dropdown-menu" id="dropdown">
     <div class="dropdown-item" id="mi-share-notes">👥&nbsp; Share notes</div>
     <div class="dropdown-item" id="mi-note-style">✎&nbsp; Note style</div>
+    <div class="dropdown-item" id="mi-edit-text" style="display:none;">📝&nbsp; Edit text</div>
     <div class="dropdown-item" id="mi-add-to-setlist" style="display:none;">➕&nbsp; Add to setlist</div>
     <div class="dropdown-item" id="mi-reorder" style="display:none;">✏️&nbsp; Edit setlist</div>
     <div class="dropdown-item" id="mi-capo">🎸&nbsp; Capo</div>
@@ -2792,7 +2879,20 @@
     <div class="dropdown-item" id="mi-clear-ink">✎&nbsp; Clear ink</div>
   </div>
 
+  <div class="text-edit-banner" id="text-edit-banner">
+    <span>Edit text — tap a line</span>
+    <button type="button" id="btn-text-edit-done">Done</button>
+  </div>
   <div id="pdf-scroll"></div>
+  <div class="text-edit-bar" id="text-edit-bar">
+    <div class="text-edit-orig" id="text-edit-orig"></div>
+    <div class="text-edit-row">
+      <input id="text-edit-input" type="text" autocomplete="off" enterkeyhint="done">
+      <button type="button" id="btn-text-edit-restore">Original</button>
+      <button type="button" id="btn-text-edit-cancel">✕</button>
+      <button type="button" id="btn-text-edit-save">Save</button>
+    </div>
+  </div>
 
   <!-- ── Chord Helper FAB ── -->
   <button id="chord-fab" title="Chord helper">🎵</button>
@@ -2944,6 +3044,13 @@ async function cacheSongPdf(gid, songId, songName, pdfData, extra = {}) {
     defaultKey: extra.defaultKey != null ? extra.defaultKey : (prev && prev.defaultKey) || '',
     pageKeys: extra.pageKeys != null ? extra.pageKeys : (prev && prev.pageKeys) || [],
     arrSourceKey: extra.arrSourceKey != null ? extra.arrSourceKey : (prev && prev.arrSourceKey) || '',
+    textEdits: extra.textEdits != null ? extra.textEdits : (prev && prev.textEdits) || [],
+    arrSections: extra.arrSections != null ? extra.arrSections : (prev && prev.arrSections) || [],
+    arrArrangement: extra.arrArrangement != null ? extra.arrArrangement : (prev && prev.arrArrangement) || [],
+    arrPageMap: extra.arrPageMap != null ? extra.arrPageMap : (prev && prev.arrPageMap) || [],
+    origPageCount: extra.origPageCount != null ? extra.origPageCount : (prev && prev.origPageCount) || 0,
+    originalStoragePath: extra.originalStoragePath != null ? extra.originalStoragePath : (prev && prev.originalStoragePath) || '',
+    storagePath: extra.storagePath != null ? extra.storagePath : (prev && prev.storagePath) || '',
     cachedAt: Date.now()
   });
 }
@@ -3273,7 +3380,7 @@ function currentSlideEl() {
 }
 
 function inkPointerDown(e) {
-  if (selectMode || app.pendingAnn) return;
+  if (textEditMode || selectMode || app.pendingAnn) return;
   const { x, y } = pointerClientXY(e);
   if (isInkPen(e) && inkToolOn()) {
     const pg = findPageAtPoint(x, y);
@@ -4449,6 +4556,9 @@ async function launchViewer(session) {
   app.pendingAnn = null;
   app.slides     = [];
   app.slideIdx   = 0;
+  textEditMode   = false;
+  document.getElementById('viewer').classList.remove('edit-text-mode');
+  hideTextEditBar();
   app.zoomFactor = parseFloat(localStorage.getItem('bn_zoom') || '1') || 1.0;
   setChip('scroll');
 
@@ -4475,6 +4585,14 @@ async function launchViewer(session) {
           defaultKey: sp.defaultKey || '',
           pageKeys: sp.pageKeys || [],
           arrSourceKey: sp.arrSourceKey || '',
+          textEdits: sp.textEdits || [],
+          arrSections: sp.arrSections || [],
+          arrArrangement: sp.arrArrangement || [],
+          arrPageMap: sp.arrPageMap || [],
+          origPageCount: sp.origPageCount || 0,
+          originalStoragePath: sp.originalStoragePath || '',
+          storagePath: sp.storagePath || '',
+          viewingOriginal: !!sp.viewingOriginal,
           pdfBytes: sp.pdfData, pdfDoc: null, _ready: false,
           renderedAtZoom: 0, renderedAtWidth: 0
         });
@@ -4524,6 +4642,7 @@ function createSongSlide(track) {
   slide.addEventListener('touchend', e => {
     if (e.changedTouches.length !== 1 || e.touches.length !== 0) return;
     const t   = e.changedTouches[0];
+    if (textEditMode) return;
     if ((inkPencilOn || inkEraserOn) && t.touchType === 'stylus') return;
     const now = Date.now();
     const dt  = now - lastTime;
@@ -4546,7 +4665,14 @@ function createSongSlide(track) {
   slide.addEventListener('scroll', closeDropdown, { passive: true });
 
   // ── PC: double-click to add annotation ───────────────
+  slide.addEventListener('click', e => {
+    if (!textEditMode) return;
+    if (e.target.closest('.text-edit-bar, .text-edit-banner, .dropdown-menu, .vhdr')) return;
+    textEditTap(e.clientX, e.clientY);
+  });
+
   slide.addEventListener('dblclick', e => {
+    if (textEditMode) return;
     const target = document.elementFromPoint(e.clientX, e.clientY);
     if (target && target.closest('.ann-label')) return;
     closeDropdown();
@@ -4575,6 +4701,7 @@ function createSongSlide(track) {
         const now = Date.now();
         if (now - twoFingerTapTime < 500) {
           twoFingerTapTime = 0;
+          if (textEditMode) return;
           if (selectMode) exitSelectMode();
           else enterSelectMode();
         } else {
@@ -4605,6 +4732,7 @@ function setupSwipeGesture(pdfScroll, track) {
   const onStart = e => {
     if (trackingId !== null) return;              // already tracking a touch
     if (selectMode) return;                       // lasso mode — no swiping
+    if (textEditMode) return;                     // edit text — stay on this song
     if (inkToolOn() && isInkPen(e)) return;        // writing/erasing — do not swipe
     if (inkDrawing) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;  // left-click only
@@ -4672,6 +4800,7 @@ function setupSwipeGesture(pdfScroll, track) {
 // ─────────────────── Navigate to a slide ─────────────────
 function goToSlide(idx) {
   if (!app.slides || idx < 0 || idx >= app.slides.length) return;
+  if (textEditMode && idx !== app.slideIdx) return;
   app.slideIdx = idx;
   const pdfScroll = document.getElementById('pdf-scroll');
   const track     = document.getElementById('slide-track');
@@ -4855,7 +4984,9 @@ async function renderPages(container, pdfDoc, songId, renderGen) {
       return;
     }
     try { await paintTransposedChords(page, ctx, vp, songId, p - 1); } catch (err) { console.warn('key change', err); }
+    try { await paintTextEdits(page, ctx, vp, songId, p - 1); } catch (err) { console.warn('text edits', err); }
     try { await highlightChartSearch(page, ctx, vp, chartFindQuery); } catch (err) { console.warn('search highlight', err); }
+    try { await highlightTextEditSearch(page, ctx, vp, songId, p - 1, chartFindQuery); } catch (err) { console.warn('edit highlight', err); }
     initLassoLayer(pageRec);
   }
 }
@@ -4916,6 +5047,7 @@ function findPageFor(ann) {
 
 // ─────────────────── Find page, show annotation input ────
 function doubleTapAt(cx, cy) {
+  if (textEditMode) return;
   const currentSlide = app.slides && app.slides[app.slideIdx] ? app.slides[app.slideIdx].el : null;
   for (let i = 0; i < app.pages.length; i++) {
     const { wrap, annLayer, w, h } = app.pages[i];
@@ -5130,7 +5262,7 @@ let redoStack        = [];  // annotation snapshots for redo
 const UNDO_LIMIT     = 20;
 
 function enterSelectMode() {
-  if (selectMode) return;
+  if (textEditMode || selectMode) return;
   selectMode = true;
   document.body.classList.add('lasso-mode');
   annSelectBar = document.createElement('div');
@@ -6048,6 +6180,7 @@ document.addEventListener('keydown', e => {
 function goBack() {
   if (app.pendingAnn) cancelAnn();
   exitSelectMode();
+  if (textEditMode) exitTextEditMode(true);
   setInkMode('off');
   undoStack = []; redoStack = []; updateUndoRedoBtns();
   if (window.metroStop) window.metroStop();
@@ -6094,6 +6227,8 @@ document.getElementById('btn-menu').addEventListener('click', e => {
   document.getElementById('mi-reorder').style.display = canEditSetlist ? '' : 'none';
   const canAddToSetlist = s && s.groupId && currentViewerSong() && canManageGroup(s.groupId);
   document.getElementById('mi-add-to-setlist').style.display = canAddToSetlist ? '' : 'none';
+  const canEditText = s && s.groupId && currentViewerSong() && canManageGroup(s.groupId) && !textEditMode;
+  document.getElementById('mi-edit-text').style.display = canEditText ? '' : 'none';
   const capoItem = document.getElementById('mi-capo');
   if (capoItem) capoItem.innerHTML = capoFret() ? `🎸&nbsp; Capo · ${capoFret()}` : '🎸&nbsp; Capo · Off';
   document.getElementById('dropdown').classList.toggle('open');
@@ -6130,6 +6265,25 @@ document.getElementById('mi-reorder').addEventListener('click', () => {
 document.getElementById('mi-add-to-setlist').addEventListener('click', () => {
   closeDropdown();
   openAddToSetlistPicker();
+});
+document.getElementById('mi-edit-text').addEventListener('click', () => {
+  closeDropdown();
+  enterTextEditMode();
+});
+document.getElementById('btn-text-edit-done').addEventListener('click', () => exitTextEditMode());
+document.getElementById('btn-text-edit-save').addEventListener('click', () => saveOpenTextEdit());
+document.getElementById('btn-text-edit-restore').addEventListener('click', () => restoreOpenTextEdit());
+document.getElementById('btn-text-edit-cancel').addEventListener('click', () => hideTextEditBar());
+document.getElementById('text-edit-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); saveOpenTextEdit(); }
+  if (e.key === 'Escape') { e.preventDefault(); hideTextEditBar(); }
+});
+document.getElementById('text-edit-input').addEventListener('focus', () => startAnnKeyboardPin());
+document.getElementById('text-edit-input').addEventListener('blur', () => {
+  if (!textEditMode) return;
+  setTimeout(() => {
+    if (document.activeElement !== document.getElementById('text-edit-input')) stopAnnKeyboardPin();
+  }, 80);
 });
 document.getElementById('btn-add-to-setlist-cancel').addEventListener('click', () => {
   document.getElementById('add-to-setlist-modal').classList.remove('open');
@@ -7322,6 +7476,13 @@ async function openGroupSetlist(setlistId, sl) {
         let defaultKey = '';
         let pageKeys = [];
         let arrSourceKey = '';
+        let textEdits = [];
+        let arrSections = [];
+        let arrArrangement = [];
+        let arrPageMap = [];
+        let origPageCount = 0;
+        let originalStoragePath = '';
+        let storagePath = '';
         let fromCache = false;
         let anns      = [];
 
@@ -7337,6 +7498,13 @@ async function openGroupSetlist(setlistId, sl) {
               defaultKey = song.defaultKey || '';
               pageKeys = song.arrPageKeys || [];
               arrSourceKey = song.arrSourceKey || '';
+              textEdits = Array.isArray(song.textEdits) ? song.textEdits : [];
+              arrSections = song.arrSections || [];
+              arrArrangement = song.arrArrangement || [];
+              arrPageMap = song.arrPageMap || [];
+              origPageCount = song.arrOrigPageCount || 0;
+              originalStoragePath = song.originalStoragePath || '';
+              storagePath = song.storagePath || '';
               const url  = await storage.ref(song.storagePath).getDownloadURL();
               const buf  = await new Promise((resolve, reject) => {
                 const xhr = new XMLHttpRequest();
@@ -7352,7 +7520,10 @@ async function openGroupSetlist(setlistId, sl) {
                 binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
               pdfData = 'data:application/pdf;base64,' + btoa(binary);
               // Cache for offline use
-              cacheSongPdf(currentGroupId, songId, songName, pdfData, { defaultKey, pageKeys, arrSourceKey });
+              cacheSongPdf(currentGroupId, songId, songName, pdfData, {
+                defaultKey, pageKeys, arrSourceKey, textEdits, arrSections, arrArrangement,
+                arrPageMap, origPageCount, originalStoragePath, storagePath
+              });
             }
           } catch (fetchErr) {
             // Live fetch failed — fall through to cache below
@@ -7368,6 +7539,13 @@ async function openGroupSetlist(setlistId, sl) {
             defaultKey = cached.defaultKey || defaultKey;
             pageKeys = cached.pageKeys || pageKeys;
             arrSourceKey = cached.arrSourceKey || arrSourceKey;
+            textEdits = cached.textEdits || textEdits;
+            arrSections = cached.arrSections || arrSections;
+            arrArrangement = cached.arrArrangement || arrArrangement;
+            arrPageMap = cached.arrPageMap || arrPageMap;
+            origPageCount = cached.origPageCount || origPageCount;
+            originalStoragePath = cached.originalStoragePath || originalStoragePath;
+            storagePath = cached.storagePath || storagePath;
             fromCache = true;
           }
         }
@@ -7396,7 +7574,8 @@ async function openGroupSetlist(setlistId, sl) {
           if (stored) songBpm = parseInt(stored, 10) || null;
         }
 
-        return { sp: { songId, songName, pdfData, bpm: songBpm, defaultKey, pageKeys, arrSourceKey }, anns, fromCache };
+        return { sp: { songId, songName, pdfData, bpm: songBpm, defaultKey, pageKeys, arrSourceKey,
+          textEdits, arrSections, arrArrangement, arrPageMap, origPageCount, originalStoragePath, storagePath }, anns, fromCache };
       }));
       for (const result of songResults) {
         if (!result) continue;
@@ -7780,6 +7959,7 @@ async function loadSongLibrary(gid, isAdmin) {
       row.dataset.songId = doc.id;
       row.dataset.alpha = (song.name || '').replace(/^Legacy\s*-\s*/i, '');
       row.dataset.searchName = song.name || '';
+      rememberSongTextEdits(doc.id, song.textEdits);
       row.dataset.libOrder = String(parent.querySelectorAll('.song-row').length);
       row.innerHTML = `
         <div class="song-row-icon">🎵</div>
@@ -7792,6 +7972,7 @@ async function loadSongLibrary(gid, isAdmin) {
         <div class="setlist-ctx-menu">
           ${count > 0 ? `<button data-action="history">🎤 Play history</button>` : ''}
           ${canManageGroup(gid) ? `<button data-action="addsetlist">➕ Add to setlist</button>` : ''}
+          ${isAdmin ? `<button data-action="edittext">📝 Edit text</button>` : ''}
           ${isAdmin ? `<button data-action="arrange">✂️ Arrange sections</button>` : ''}
           ${isAdmin ? `<button data-action="replace">🔄 Replace PDF</button>` : ''}
           ${isAdmin ? `<button data-action="rename">✏️ Rename</button>` : ''}
@@ -7838,6 +8019,11 @@ async function loadSongLibrary(gid, isAdmin) {
       }
 
       if (isAdmin) {
+        row.querySelector('[data-action="edittext"]').addEventListener('click', e => {
+          e.stopPropagation();
+          row.classList.remove('ctx-open');
+          openLibrarySong(doc.id, song, { editText: true });
+        });
         row.querySelector('[data-action="arrange"]').addEventListener('click', e => {
           e.stopPropagation();
           row.classList.remove('ctx-open');
@@ -7974,16 +8160,23 @@ async function exportSongLibraryToExcel(gid) {
   }
 }
 
-async function openLibrarySong(songId, song) {
+async function openLibrarySong(songId, song, opts = {}) {
   chartFindQuery = (songLibrarySearchMode === 'text' && songSearchTerms(songLibrarySearchQuery).length) ? songLibrarySearchQuery : '';
-  setLoading(true, 'Opening song…');
+  setLoading(true, opts.editText ? 'Opening chart to edit…' : 'Opening song…');
   try {
+    try {
+      const fresh = await db.collection('groups').doc(currentGroupId).collection('songs').doc(songId).get();
+      if (fresh.exists) song = { ...song, ...fresh.data(), name: cleanSongName((fresh.data() && fresh.data().name) || song.name) };
+    } catch {}
+    rememberSongTextEdits(songId, song.textEdits);
     let pdfData   = null;
     let fromCache = false;
+    const wantOriginal = !!opts.editText && !!song.originalStoragePath;
+    const pdfPath = wantOriginal ? song.originalStoragePath : song.storagePath;
 
     // Try live fetch first, fall back to IndexedDB cache
     try {
-      const url = await storage.ref(song.storagePath).getDownloadURL();
+      const url = await storage.ref(pdfPath).getDownloadURL();
       const buf = await new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest();
         xhr.open('GET', url, true);
@@ -7997,10 +8190,24 @@ async function openLibrarySong(songId, song) {
       for (let i = 0; i < bytes.length; i += 8192)
         binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
       pdfData = 'data:application/pdf;base64,' + btoa(binary);
-      cacheSongPdf(currentGroupId, songId, song.name, pdfData); // fire-and-forget cache update
+      if (!wantOriginal) {
+        cacheSongPdf(currentGroupId, songId, song.name, pdfData, {
+          defaultKey: song.defaultKey || '',
+          pageKeys: song.arrPageKeys || [],
+          arrSourceKey: song.arrSourceKey || '',
+          textEdits: song.textEdits || [],
+          arrSections: song.arrSections || [],
+          arrArrangement: song.arrArrangement || [],
+          arrPageMap: song.arrPageMap || [],
+          origPageCount: song.arrOrigPageCount || 0,
+          originalStoragePath: song.originalStoragePath || '',
+          storagePath: song.storagePath || ''
+        });
+      }
     } catch (fetchErr) {
       const cached = await getCachedSongPdf(currentGroupId, songId);
-      if (cached) { pdfData = cached.pdfData; fromCache = true; }
+      if (cached && !wantOriginal) { pdfData = cached.pdfData; fromCache = true; }
+      if (!pdfData && cached && wantOriginal) { pdfData = cached.pdfData; fromCache = true; }
     }
 
     if (!pdfData) {
@@ -8033,6 +8240,14 @@ async function openLibrarySong(songId, song) {
       songIds:     [songId],
       songPdfs:    [{ songId, songName: cleanSongName(song.name), pdfData, defaultKey: song.defaultKey || '',
         pageKeys: song.arrPageKeys || [], arrSourceKey: song.arrSourceKey || '',
+        textEdits: song.textEdits || [],
+        arrSections: song.arrSections || [],
+        arrArrangement: song.arrArrangement || [],
+        arrPageMap: song.arrPageMap || [],
+        origPageCount: song.arrOrigPageCount || 0,
+        originalStoragePath: song.originalStoragePath || '',
+        storagePath: song.storagePath || '',
+        viewingOriginal: wantOriginal,
         bpm: song.bpm || parseInt(localStorage.getItem('bandnotes_song_bpm_' + currentGroupId + '_' + songId) || '0', 10) || null,
       }],
       annotations,
@@ -8045,7 +8260,11 @@ async function openLibrarySong(songId, song) {
     document.getElementById('group-detail-screen').classList.remove('active');
     await launchViewer(session);
     loadSharedAnnotations(currentGroupId, [songId], [song.name]);
-    hint(fromCache ? '� No WiFi — opened from local backup' : 'Double-tap anywhere to add a note!', 4000);
+    if (opts.editText) {
+      await enterTextEditMode();
+    } else {
+      hint(fromCache ? 'No WiFi — opened from local backup' : 'Double-tap anywhere to add a note!', 4000);
+    }
   } catch (err) {
     alert('Could not open song: ' + err.message);
   } finally {
@@ -8217,16 +8436,19 @@ async function arrRenderThumbs() {
   }
 }
 
-// Returns sorted sections for internal use
-function arrSortedSections() {
-  return [...arrState.sections].sort((a, b) =>
+function arrSortedSectionsFrom(sections) {
+  return [...(sections || [])].sort((a, b) =>
     a.startPage !== b.startPage ? a.startPage - b.startPage : (a.startY || 0) - (b.startY || 0)
   );
 }
 
-// Returns [{pageIndex, topY, bottomY}] where topY/bottomY are fractions 0.0–1.0 from top
-function arrGetSectionCrops(sec) {
-  const sorted    = arrSortedSections();
+// Returns sorted sections for internal use
+function arrSortedSections() {
+  return arrSortedSectionsFrom(arrState.sections);
+}
+
+function arrGetSectionCropsFrom(sec, sections, numPages) {
+  const sorted    = arrSortedSectionsFrom(sections);
   const i         = sorted.findIndex(s => s.id === sec.id);
   const next      = i < sorted.length - 1 ? sorted[i + 1] : null;
   const startPage = sec.startPage;
@@ -8234,7 +8456,7 @@ function arrGetSectionCrops(sec) {
   const result    = [];
   if (!next) {
     result.push({ pageIndex: startPage, topY: startY, bottomY: 1.0 });
-    for (let p = startPage + 1; p < arrState.numPages; p++)
+    for (let p = startPage + 1; p < numPages; p++)
       result.push({ pageIndex: p, topY: 0, bottomY: 1.0 });
   } else {
     const endPage = next.startPage;
@@ -8250,6 +8472,24 @@ function arrGetSectionCrops(sec) {
     }
   }
   return result;
+}
+
+// Returns [{pageIndex, topY, bottomY}] where topY/bottomY are fractions 0.0–1.0 from top
+function arrGetSectionCrops(sec) {
+  return arrGetSectionCropsFrom(sec, arrState.sections, arrState.numPages);
+}
+
+function buildArrPageMap(sections, arrangement, numPages) {
+  const map = [];
+  for (const item of arrangement || []) {
+    if (!item || item.kind === 'key') continue;
+    const sec = (sections || []).find(s => s.id === item.sectionId);
+    if (!sec) continue;
+    for (const crop of arrGetSectionCropsFrom(sec, sections, numPages)) {
+      map.push({ pageIndex: crop.pageIndex, topY: crop.topY, bottomY: crop.bottomY });
+    }
+  }
+  return map;
 }
 
 function pinArrangeInput(input) {
@@ -9031,6 +9271,8 @@ async function arrSaveArrangement() {
       arrArrangement:      arrState.arrangement,
       arrPageKeys:         arrangementPageKeys(),
       arrSourceKey:        arrState.sourceKey || '',
+      arrPageMap:          buildArrPageMap(arrState.sections, arrState.arrangement, arrState.numPages),
+      arrOrigPageCount:    arrState.numPages,
     });
     // localStorage — synchronous, survives page reload, zero race conditions
     try {
@@ -9041,6 +9283,8 @@ async function arrSaveArrangement() {
           arrArrangement:      arrState.arrangement,
           arrPageKeys:         arrangementPageKeys(),
           arrSourceKey:        arrState.sourceKey || '',
+          arrPageMap:          buildArrPageMap(arrState.sections, arrState.arrangement, arrState.numPages),
+          arrOrigPageCount:    arrState.numPages,
           originalStoragePath: arrState.song.originalStoragePath,
         })
       );
@@ -9051,6 +9295,8 @@ async function arrSaveArrangement() {
       arrArrangement:      arrState.arrangement,
       arrPageKeys:         arrangementPageKeys(),
       arrSourceKey:        arrState.sourceKey || '',
+      arrPageMap:          buildArrPageMap(arrState.sections, arrState.arrangement, arrState.numPages),
+      arrOrigPageCount:    arrState.numPages,
       originalStoragePath: arrState.song.originalStoragePath,
     });
     // Store in-memory so re-opening the arrange screen always gets fresh data
@@ -9060,6 +9306,8 @@ async function arrSaveArrangement() {
       arrArrangement:      arrState.arrangement.map(a => ({ ...a })),
       arrPageKeys:         arrangementPageKeys(),
       arrSourceKey:        arrState.sourceKey || '',
+      arrPageMap:          buildArrPageMap(arrState.sections, arrState.arrangement, arrState.numPages),
+      arrOrigPageCount:    arrState.numPages,
       originalStoragePath: arrState.song.originalStoragePath,
     };
 
@@ -9071,6 +9319,13 @@ async function arrSaveArrangement() {
     cacheSongPdf(currentGroupId, arrState.songId, arrState.song.name, newPdfData, {
       pageKeys: arrangementPageKeys(),
       arrSourceKey: arrState.sourceKey || '',
+      arrSections: arrState.sections,
+      arrArrangement: arrState.arrangement,
+      arrPageMap: buildArrPageMap(arrState.sections, arrState.arrangement, arrState.numPages),
+      origPageCount: arrState.numPages,
+      originalStoragePath: arrState.song.originalStoragePath,
+      storagePath: arrState.song.storagePath || '',
+      textEdits: arrState.song.textEdits || [],
     });
 
     setLoading(false);
@@ -9648,8 +9903,16 @@ document.getElementById('btn-replace-pdf-confirm').addEventListener('click', asy
         originalStoragePath: firebase.firestore.FieldValue.delete(),
         arrSections:         firebase.firestore.FieldValue.delete(),
         arrArrangement:      firebase.firestore.FieldValue.delete(),
+        arrPageMap:          firebase.firestore.FieldValue.delete(),
+        arrOrigPageCount:    firebase.firestore.FieldValue.delete(),
+        textEdits:           firebase.firestore.FieldValue.delete(),
       });
     }
+    try {
+      await db.collection('groups').doc(currentGroupId).collection('songs').doc(songId).update({
+        textEdits: firebase.firestore.FieldValue.delete()
+      });
+    } catch (_) {}
     // Bust the IDB PDF cache so everyone gets the new file next time they open it
     await idbDelete(IDB_STORE, `${currentGroupId}/${songId}`);
     await clearSongSearchText(currentGroupId, songId);
@@ -9902,6 +10165,7 @@ let songLibrarySearchQuery = '';
 let songLibrarySearchMode = 'text';
 let setlistSongSearchQuery = '';
 let _songSearchText = {};
+let _songTextEdits = {};
 let _songSearchReady = {};
 let _songSearchIndexGen = 0;
 let _songSearchIndexing = false;
@@ -9996,6 +10260,375 @@ async function highlightChartSearch(page, ctx, viewport, query) {
   ctx.restore();
   return found;
 }
+
+let textEditMode = false;
+let _textEditTarget = null;
+
+function rememberSongTextEdits(songId, edits) {
+  if (!songId) return;
+  _songTextEdits[songId] = Array.isArray(edits) ? edits : [];
+}
+function lyricsWithSongEdits(songId, lyrics) {
+  const extra = (_songTextEdits[songId] || []).map(e => e && e.replacement).filter(Boolean).join('\n');
+  return extra ? `${lyrics || ''}\n${extra}` : (lyrics || '');
+}
+function slideForSongId(songId) {
+  return (app.slides || []).find(s => s.songId === songId) || null;
+}
+function chartTextLinesFromItems(items, viewport) {
+  const rows = [];
+  (items || []).forEach(item => {
+    if (!item || !item.str || !item.transform) return;
+    const str = String(item.str);
+    if (!str.trim()) return;
+    const box = pdfTextBox(item, viewport);
+    let row = rows.find(r => Math.abs(r.y - box.y) < Math.max(3, box.h * 0.45));
+    if (!row) { row = { y: box.y, items: [] }; rows.push(row); }
+    row.items.push({ str, box });
+  });
+  return rows.map(row => {
+    row.items.sort((a, b) => a.box.x - b.box.x);
+    let text = '';
+    let end = -1e9;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    row.items.forEach(it => {
+      if (text && it.box.x - end > 2) text += ' ';
+      text += it.str;
+      end = it.box.x + it.box.w;
+      x0 = Math.min(x0, it.box.x);
+      y0 = Math.min(y0, it.box.y);
+      x1 = Math.max(x1, it.box.x + it.box.w);
+      y1 = Math.max(y1, it.box.y + it.box.h);
+    });
+    return { text: text.replace(/\s+/g, ' ').trim(), x: x0, y: y0, w: Math.max(6, x1 - x0), h: Math.max(6, y1 - y0) };
+  }).filter(line => line.text);
+}
+async function fetchStoragePdfDataUrl(path) {
+  const url = await storage.ref(path).getDownloadURL();
+  const buf = await new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('GET', url, true);
+    xhr.responseType = 'arraybuffer';
+    xhr.onload = () => xhr.status === 200 ? resolve(xhr.response) : reject(new Error('HTTP ' + xhr.status));
+    xhr.onerror = () => reject(new Error('Network error'));
+    xhr.send();
+  });
+  const bytes = new Uint8Array(buf);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 8192)
+    binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return 'data:application/pdf;base64,' + btoa(binary);
+}
+async function ensureArrPageMap(slide) {
+  if (!slide || slide.viewingOriginal) return;
+  if (slide.arrPageMap && slide.arrPageMap.length) return;
+  if (!(slide.arrSections && slide.arrSections.length && slide.arrArrangement && slide.arrArrangement.length)) return;
+  let n = slide.origPageCount || 0;
+  if (!n && slide.originalStoragePath) {
+    try {
+      const dataUrl = await fetchStoragePdfDataUrl(slide.originalStoragePath);
+      const pdf = await pdfjsLib.getDocument({ data: dataUrlToBytes(dataUrl) }).promise;
+      n = pdf.numPages || 0;
+      try { pdf.destroy(); } catch {}
+      slide.origPageCount = n;
+    } catch {}
+  }
+  if (!n) n = Math.max(1, ...slide.arrSections.map(s => (s.startPage || 0) + 1));
+  slide.arrPageMap = buildArrPageMap(slide.arrSections, slide.arrArrangement, n);
+}
+function editsForDisplayedPage(slide, displayedPageIndex) {
+  const edits = (slide && Array.isArray(slide.textEdits) ? slide.textEdits : []).filter(e => e && e.original && e.replacement);
+  if (!edits.length) return [];
+  if (!slide || slide.viewingOriginal || !(slide.arrPageMap && slide.arrPageMap.length)) {
+    return edits.filter(e => (e.origPage || 0) === displayedPageIndex);
+  }
+  const crop = slide.arrPageMap[displayedPageIndex];
+  if (!crop) return [];
+  const span = Math.max(0.0001, (crop.bottomY || 1) - (crop.topY || 0));
+  return edits
+    .filter(e => (e.origPage || 0) === crop.pageIndex && e.yPct >= (crop.topY || 0) - 0.004 && e.yPct < (crop.bottomY || 1) + 0.004)
+    .map(e => ({
+      ...e,
+      yPct: (e.yPct - (crop.topY || 0)) / span,
+      hPct: (e.hPct || 0.02) / span
+    }));
+}
+function paintOneTextEdit(ctx, edit, pageW, pageH) {
+  const x = (edit.xPct || 0) * pageW;
+  const y = (edit.yPct || 0) * pageH;
+  const w = Math.max((edit.wPct || 0.08) * pageW, 8);
+  const h = Math.max((edit.hPct || 0.02) * pageH, 8);
+  ctx.save();
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(x - 2, y - 1, w + 4, h + 2);
+  const text = String(edit.replacement || '');
+  let fontSize = Math.max(8, h * 0.78);
+  ctx.font = `${fontSize}px Helvetica, Arial, sans-serif`;
+  ctx.fillStyle = '#111111';
+  ctx.textBaseline = 'middle';
+  while (fontSize > 7 && ctx.measureText(text).width > Math.max(w * 1.4, w + 24)) {
+    fontSize -= 0.5;
+    ctx.font = `${fontSize}px Helvetica, Arial, sans-serif`;
+  }
+  ctx.fillText(text, x, y + h / 2);
+  ctx.restore();
+}
+async function paintTextEdits(page, ctx, viewport, songId, pageIndex) {
+  const slide = slideForSongId(songId);
+  if (!slide) return;
+  await ensureArrPageMap(slide);
+  const edits = editsForDisplayedPage(slide, pageIndex);
+  edits.forEach(edit => paintOneTextEdit(ctx, edit, viewport.width, viewport.height));
+  if (!textEditMode) return;
+  let tc;
+  try { tc = await page.getTextContent(); } catch { return; }
+  const lines = chartTextLinesFromItems(tc.items || [], viewport);
+  ctx.save();
+  ctx.strokeStyle = 'rgba(37, 99, 235, 0.45)';
+  ctx.lineWidth = Math.max(1, viewport.width / 700);
+  lines.forEach(line => ctx.strokeRect(line.x - 1, line.y - 1, line.w + 2, line.h + 2));
+  ctx.restore();
+}
+async function highlightTextEditSearch(page, ctx, viewport, songId, pageIndex, query) {
+  const terms = songSearchTerms(query).filter(t => t.length >= 2);
+  if (!terms.length) return;
+  const slide = slideForSongId(songId);
+  if (!slide) return;
+  const edits = editsForDisplayedPage(slide, pageIndex);
+  if (!edits.length) return;
+  ctx.save();
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.fillStyle = '#ffe14a';
+  edits.forEach(edit => {
+    const hay = normalizeSongSearch(edit.replacement || '');
+    if (!terms.some(term => hay.includes(term))) return;
+    ctx.fillRect((edit.xPct || 0) * viewport.width - 1, (edit.yPct || 0) * viewport.height - 1,
+      Math.max((edit.wPct || 0.08) * viewport.width, 8) + 2, Math.max((edit.hPct || 0.02) * viewport.height, 8) + 2);
+  });
+  ctx.restore();
+}
+function hideTextEditBar() {
+  _textEditTarget = null;
+  const bar = document.getElementById('text-edit-bar');
+  if (bar) bar.classList.remove('open');
+  const input = document.getElementById('text-edit-input');
+  if (input) input.blur();
+}
+function showTextEditBar(target) {
+  _textEditTarget = target;
+  const bar = document.getElementById('text-edit-bar');
+  const orig = document.getElementById('text-edit-orig');
+  const input = document.getElementById('text-edit-input');
+  if (!bar || !input) return;
+  orig.textContent = 'Chart: ' + (target.original || '');
+  input.value = target.replacement || target.original || '';
+  bar.classList.add('open');
+  setTimeout(() => { input.focus(); input.select(); }, 40);
+}
+function currentTextEdits() {
+  const slide = app.slides && app.slides[app.slideIdx];
+  return slide && Array.isArray(slide.textEdits) ? slide.textEdits : [];
+}
+async function persistSongTextEdits(songId, edits) {
+  const gid = currentGroupId || (currentSession() && currentSession().groupId);
+  if (!gid || !songId) throw new Error('No song is open.');
+  await db.collection('groups').doc(gid).collection('songs').doc(songId).update({ textEdits: edits });
+  rememberSongTextEdits(songId, edits);
+  const slide = slideForSongId(songId);
+  if (slide) slide.textEdits = edits;
+  const sess = currentSession();
+  if (sess && sess.songPdfs) {
+    const sp = sess.songPdfs.find(s => s.songId === songId);
+    if (sp) sp.textEdits = edits;
+  }
+  try {
+    const cached = await getCachedSongPdf(gid, songId);
+    if (cached && cached.pdfData) {
+      await cacheSongPdf(gid, songId, cached.songName, cached.pdfData, { textEdits: edits });
+    }
+  } catch {}
+}
+async function textEditTap(cx, cy) {
+  if (!textEditMode) return;
+  const slide = app.slides && app.slides[app.slideIdx];
+  if (!slide || !slide.pdfDoc) return;
+  let hitPage = null;
+  for (let i = 0; i < app.pages.length; i++) {
+    const pg = app.pages[i];
+    if (slide.el && !slide.el.contains(pg.wrap)) continue;
+    const r = pg.wrap.getBoundingClientRect();
+    if (cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom) {
+      hitPage = pg;
+      break;
+    }
+  }
+  if (!hitPage) { hideTextEditBar(); return; }
+  const page = await slide.pdfDoc.getPage(hitPage.songPageIndex + 1);
+  const vp = page.getViewport({ scale: 1 });
+  let tc;
+  try { tc = await page.getTextContent(); } catch { tc = { items: [] }; }
+  const lines = chartTextLinesFromItems(tc.items || [], vp);
+  if (!lines.length) {
+    hint('This chart has no selectable text to edit.', 2800);
+    return;
+  }
+  const r = hitPage.wrap.getBoundingClientRect();
+  const xPct = (cx - r.left) / hitPage.w;
+  const yPct = (cy - r.top) / hitPage.h;
+  const edits = currentTextEdits();
+  const existing = edits.find(e =>
+    (e.origPage || 0) === hitPage.songPageIndex &&
+    xPct >= (e.xPct || 0) - 0.02 && xPct <= (e.xPct || 0) + (e.wPct || 0) + 0.02 &&
+    yPct >= (e.yPct || 0) - 0.01 && yPct <= (e.yPct || 0) + (e.hPct || 0) + 0.01
+  );
+  if (existing) {
+    showTextEditBar({ ...existing, songId: slide.songId });
+    return;
+  }
+  let best = null;
+  let bestDist = 1e9;
+  lines.forEach(line => {
+    const lx = line.x / vp.width;
+    const ly = line.y / vp.height;
+    const lw = line.w / vp.width;
+    const lh = line.h / vp.height;
+    const inside = xPct >= lx - 0.02 && xPct <= lx + lw + 0.02 && yPct >= ly - 0.012 && yPct <= ly + lh + 0.012;
+    const dist = Math.abs((ly + lh / 2) - yPct) + (inside ? 0 : 0.2);
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = { line, lx, ly, lw, lh, inside };
+    }
+  });
+  if (!best || (!best.inside && bestDist > 0.04)) { hideTextEditBar(); return; }
+  const origPage = hitPage.songPageIndex;
+  const match = edits.find(e => (e.origPage || 0) === origPage && Math.abs((e.yPct || 0) - best.ly) < 0.012);
+  showTextEditBar({
+    id: match && match.id,
+    songId: slide.songId,
+    origPage,
+    xPct: best.lx,
+    yPct: best.ly,
+    wPct: best.lw,
+    hPct: best.lh,
+    original: (match && match.original) || best.line.text,
+    replacement: (match && match.replacement) || best.line.text
+  });
+}
+async function saveOpenTextEdit() {
+  if (!_textEditTarget) return;
+  const input = document.getElementById('text-edit-input');
+  const next = String(input && input.value || '').replace(/\s+/g, ' ').trim();
+  const target = _textEditTarget;
+  const edits = currentTextEdits().slice();
+  const idx = edits.findIndex(e => e.id && target.id && e.id === target.id) >= 0
+    ? edits.findIndex(e => e.id && target.id && e.id === target.id)
+    : edits.findIndex(e => (e.origPage || 0) === target.origPage && Math.abs((e.yPct || 0) - target.yPct) < 0.012);
+  if (!next || next === target.original) {
+    if (idx >= 0) edits.splice(idx, 1);
+  } else {
+    const rec = {
+      id: target.id || genId(),
+      origPage: target.origPage,
+      xPct: target.xPct,
+      yPct: target.yPct,
+      wPct: target.wPct,
+      hPct: target.hPct,
+      original: target.original,
+      replacement: next
+    };
+    if (idx >= 0) edits[idx] = rec;
+    else edits.push(rec);
+  }
+  try {
+    await persistSongTextEdits(target.songId, edits);
+    hideTextEditBar();
+    await reRenderCurrentSlide();
+    hint('Saved with this song.', 1800);
+  } catch (err) {
+    alert('Could not save the text change: ' + err.message);
+  }
+}
+async function restoreOpenTextEdit() {
+  if (!_textEditTarget) return;
+  const input = document.getElementById('text-edit-input');
+  if (input) input.value = _textEditTarget.original || '';
+  await saveOpenTextEdit();
+}
+async function enterTextEditMode() {
+  const s = currentSession();
+  const slide = app.slides && app.slides[app.slideIdx];
+  if (!s || !s.groupId || !slide || !slide.songId) return;
+  if (!canManageGroup(s.groupId)) {
+    hint('Only admins and worship leaders can edit chart text.', 2500);
+    return;
+  }
+  if (app.pendingAnn) cancelAnn();
+  exitSelectMode();
+  setInkMode('off');
+  closeDropdown();
+  hideTextEditBar();
+  if (slide.originalStoragePath && !slide.viewingOriginal) {
+    setLoading(true, 'Opening original chart…');
+    try {
+      const orig = await fetchStoragePdfDataUrl(slide.originalStoragePath);
+      slide.arrangedPdfBytes = slide.pdfBytes;
+      slide.pdfBytes = orig;
+      if (slide.pdfDoc) { try { slide.pdfDoc.destroy(); } catch {} }
+      slide.pdfDoc = null;
+      slide.viewingOriginal = true;
+      slide._ready = false;
+      await renderSlideIfNeeded(slide);
+    } catch (err) {
+      setLoading(false);
+      alert('Could not open the original chart: ' + err.message);
+      return;
+    }
+    setLoading(false);
+  }
+  textEditMode = true;
+  document.getElementById('viewer').classList.add('edit-text-mode');
+  await reRenderCurrentSlide();
+  let hasText = false;
+  try {
+    if (!slide.pdfDoc && slide.pdfBytes) {
+      slide.pdfDoc = await pdfjsLib.getDocument({ data: dataUrlToBytes(slide.pdfBytes) }).promise;
+    }
+    if (slide.pdfDoc) {
+      const page = await slide.pdfDoc.getPage(1);
+      const tc = await page.getTextContent();
+      hasText = (tc.items || []).some(it => it && String(it.str || '').trim());
+    }
+  } catch {}
+  hint(hasText
+    ? 'Tap a line to change the words. This mode only edits chart text.'
+    : 'This chart has no selectable text to edit.', 4200);
+}
+async function exitTextEditMode(silent) {
+  hideTextEditBar();
+  stopAnnKeyboardPin();
+  textEditMode = false;
+  const viewer = document.getElementById('viewer');
+  if (viewer) viewer.classList.remove('edit-text-mode');
+  const slide = app.slides && app.slides[app.slideIdx];
+  if (!slide) return;
+  const needArranged = slide.viewingOriginal && slide.originalStoragePath && slide.storagePath &&
+    slide.storagePath !== slide.originalStoragePath;
+  if (needArranged) {
+    try {
+      const arranged = slide.arrangedPdfBytes || await fetchStoragePdfDataUrl(slide.storagePath);
+      slide.pdfBytes = arranged;
+      slide.arrangedPdfBytes = null;
+      slide.viewingOriginal = false;
+      if (slide.pdfDoc) { try { slide.pdfDoc.destroy(); } catch {} }
+      slide.pdfDoc = null;
+      slide._ready = false;
+    } catch {}
+  } else {
+    slide.viewingOriginal = false;
+  }
+  if (!silent) await reRenderSlide(slide);
+}
+
 function normalizeSongSearch(text) {
   return cleanSongSearchText(text).toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim();
 }
@@ -10480,7 +11113,7 @@ function applySongLibraryFilters() {
   const scored = [];
   document.querySelectorAll('#song-library-list .song-row').forEach(row => {
     const name = row.dataset.searchName || row.querySelector('.song-row-name')?.textContent || '';
-    const lyrics = _songSearchText[row.dataset.songId] || '';
+    const lyrics = lyricsWithSongEdits(row.dataset.songId, _songSearchText[row.dataset.songId] || '');
     const alphaLabel = (row.dataset.alpha || name).toUpperCase();
     const alphaOk = !letter || alphaLabel.startsWith(letter);
     const inLegacy = !!row.closest('#song-legacy-rows');
@@ -10596,7 +11229,7 @@ function renderAvailableSongs() {
   }
   const filtered = setlistLibrarySongs.filter(s => {
     const alphaOk = !setlistAlphaFilter || s.name.toUpperCase().startsWith(setlistAlphaFilter);
-    const searchOk = songMatchesSearch(s.name, _songSearchText[s.id] || s.searchText || '', setlistSongSearchQuery);
+    const searchOk = songMatchesSearch(s.name, lyricsWithSongEdits(s.id, _songSearchText[s.id] || s.searchText || ''), setlistSongSearchQuery);
     return alphaOk && searchOk;
   });
   if (!filtered.length) {
@@ -10617,7 +11250,7 @@ function renderAvailableSongs() {
   filtered.forEach(({ id, name }) => {
     const row = document.createElement('div');
     row.className = 'sl-available-row';
-    const snippet = lyricSearchSnippet(_songSearchText[id] || '', setlistSongSearchQuery, name);
+    const snippet = lyricSearchSnippet(lyricsWithSongEdits(id, _songSearchText[id] || ''), setlistSongSearchQuery, name);
     row.innerHTML = `<span>${esc(name)}${snippet ? `<div class="song-row-hit">${esc(snippet)}</div>` : ''}</span><button class="sl-add-btn">＋</button>`;
     row.querySelector('.sl-add-btn').addEventListener('click', evt => {
       evt.stopPropagation();
@@ -10729,6 +11362,7 @@ async function loadSetlistBuilderLibrary() {
     snap.forEach(doc => {
       const data = doc.data();
       indexSongs.push({ id: doc.id, ...data });
+      rememberSongTextEdits(doc.id, data.textEdits);
       if (isLegacySong(data)) return;
       rememberSongSingerKeys(doc.id, data.singerKeys);
       setlistLibrarySongs.push({ id: doc.id, name: cleanSongName(data.name), searchText: data.lyricText || data.searchText || '' });

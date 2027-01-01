@@ -1650,7 +1650,7 @@
     .song-row-icon { font-size:26px; flex-shrink:0; }
     .song-row-info { flex:1; min-width:0; }
     .song-row-name { font-size:19px; font-weight:500; }
-    .song-row-meta { font-size:13px; color:var(--muted); margin-top:3px; }
+    .song-row-meta { font-size:13px; color:var(--muted); margin-top:3px; line-height:1.35; }
     .song-row-hit { font-size:13px; color:#f3e7a8; margin-top:3px; line-height:1.35; }
     .song-search-wrap { position: relative; margin: 8px 0 2px; }
     .song-search-input {
@@ -2259,7 +2259,7 @@
     <button class="btn-refresh" id="btn-refresh" title="Refresh app">↺</button>
     <button class="btn-fullscreen" id="btn-fs-start" title="Full screen">⛶</button>
   </div>
-  <div class="version-badge">V 4.99</div>
+  <div class="version-badge">V 5.00</div>
 
   <script>
     window.retryHeroPhoto = function(img) {
@@ -7671,7 +7671,9 @@ async function loadSongLibrary(gid, isAdmin) {
     ]);
     // Build play counts + history map: performed setlists containing each songId
     const playCounts  = {};
-    const playHistory = {};  // songId -> [{ name, date }]
+    const playHistory = {};  // songId -> [{ name, date, ts, singer, key }]
+    const songNames = {};
+    snap.forEach(doc => { songNames[doc.id] = (doc.data() && doc.data().name) || ''; });
     setlistSnap.forEach(sldoc => {
       const sl = sldoc.data();
       if (sl.performed && sl.songIds) {
@@ -7683,12 +7685,33 @@ async function loadSongLibrary(gid, isAdmin) {
           playHistory[sid].push({
             name: sl.name,
             date: dateStr,
+            ts,
             singer: singerNameFromSetlist(sl, sid),
-            key: performedKeyForSong(sl, sid, '', i),
+            key: performedKeyForSong(sl, sid, songNames[sid] || '', i),
           });
         });
       }
     });
+    const lastPlayById = {};
+    const lastPlayByTitle = {};
+    Object.keys(playHistory).forEach(sid => {
+      const last = playHistory[sid].reduce((best, h) => (!best || (h.ts || 0) >= (best.ts || 0) ? h : best), null);
+      lastPlayById[sid] = last;
+      const title = songBaseTitle(songNames[sid] || '').toLowerCase();
+      if (title && last && (!lastPlayByTitle[title] || (last.ts || 0) >= (lastPlayByTitle[title].ts || 0))) {
+        lastPlayByTitle[title] = last;
+      }
+    });
+    function lastPlayLine(songId, songName) {
+      const title = songBaseTitle(songName || '').toLowerCase();
+      const last = lastPlayById[songId] || (title ? lastPlayByTitle[title] : null);
+      if (!last) return 'No previous plays';
+      const bits = [];
+      if (last.date) bits.push(last.date);
+      if (last.singer) bits.push(last.singer);
+      if (last.key) bits.push('key ' + last.key);
+      return bits.length ? `Last played ${bits.join(' · ')}` : 'Last played';
+    }
     if (snap.empty) {
       listEl.innerHTML = `<div class="groups-empty">${isAdmin
         ? 'No songs yet. Tap ⬆ Add Song to upload the first one.'
@@ -7713,7 +7736,7 @@ async function loadSongLibrary(gid, isAdmin) {
         <div class="song-row-icon">🎵</div>
         <div class="song-row-info">
           <div class="song-row-name">${esc(song.name)}</div>
-          <div class="song-row-meta">${count > 0 ? `🎤 Played ${count}×` : 'Tap to open'}</div>
+          <div class="song-row-meta">${esc(lastPlayLine(doc.id, song.name))}</div>
         </div>
         ${(isAdmin || count > 0 || canManageGroup(gid)) ? `
         <button class="setlist-ctx-btn" title="Actions">···</button>

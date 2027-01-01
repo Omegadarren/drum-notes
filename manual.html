@@ -268,7 +268,7 @@ li strong { color: var(--text); }
   vertical-align: top;
 }
 .feature-table tr:last-child td { border-bottom: none; }
-.feature-table td:first-child { color: var(--text); font-weight: 600; white-space: nowrap; }
+.feature-table td:first-child { color: var(--text); font-weight: 600; }
 
 /* ── Role badge ──────────────────────────────────────────── */
 .badge {
@@ -283,7 +283,39 @@ li strong { color: var(--text); }
   margin-left: 6px;
 }
 .badge-admin  { background: rgba(255,149,0,0.2);   color: var(--orange); }
+.badge-leader { background: rgba(175,82,222,0.2);  color: var(--purple); }
 .badge-member { background: rgba(10,132,255,0.2);  color: var(--blue); }
+
+/* ── Screenshots ─────────────────────────────────────────── */
+.shot {
+  display: block;
+  width: 100%;
+  max-width: 520px;
+  height: auto;
+  margin: 18px auto 8px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 10px 28px rgba(0,0,0,0.35);
+  background: #000;
+}
+.shot-caption {
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+  margin: 0 auto 20px;
+  max-width: 520px;
+}
+.shot-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin: 18px 0 8px;
+}
+.shot-pair .shot { max-width: 100%; margin: 0; }
+.shot-pair .shot-caption { max-width: 100%; }
+@media (max-width: 640px) {
+  .shot-pair { grid-template-columns: 1fr; }
+}
 
 /* ── Separator ───────────────────────────────────────────── */
 hr {
@@ -380,7 +412,6 @@ hr {
   .close-btn  { display: none !important; }
   .back-to-top { display: none !important; }
 
-  /* Cover */
   .cover {
     border-bottom: 2pt solid #ccc;
     margin-bottom: 32pt;
@@ -396,7 +427,6 @@ hr {
   .cover-sub { color: #555 !important; font-size: 14pt; }
   .cover-version { background: #f0f0f0 !important; border-color: #ccc !important; color: #555 !important; }
 
-  /* TOC */
   .toc {
     background: #f8f8f8 !important;
     border-color: #ddd !important;
@@ -405,7 +435,6 @@ hr {
   .toc-title { color: #555 !important; }
   .toc a { color: #0060c0 !important; }
 
-  /* Headings */
   h2 {
     font-size: 18pt;
     color: #111 !important;
@@ -417,10 +446,8 @@ hr {
   h4 { font-size: 12pt; color: #333 !important; page-break-after: avoid; }
   .section-number { color: #c00 !important; }
 
-  /* Text */
   p, li { color: #222 !important; }
 
-  /* Callouts */
   .callout {
     border-left: 3pt solid #888;
     background: #f8f8f8 !important;
@@ -432,7 +459,6 @@ hr {
   .callout-title  { color: #444 !important; }
   .callout p, .callout li { color: #222 !important; }
 
-  /* Cards */
   .gesture-card {
     background: #f4f4f4 !important;
     border-color: #ccc !important;
@@ -441,7 +467,6 @@ hr {
   .gesture-label { color: #111 !important; }
   .gesture-desc  { color: #555 !important; }
 
-  /* Steps */
   .step-list li {
     background: #f8f8f8 !important;
     border-color: #ccc !important;
@@ -450,7 +475,6 @@ hr {
   .step-list li::before { background: #c00 !important; }
   .step-list li strong { color: #111 !important; }
 
-  /* Tables */
   .feature-table th {
     background: #eee !important;
     color: #444 !important;
@@ -462,11 +486,18 @@ hr {
   }
   .feature-table td:first-child { color: #111 !important; }
 
-  /* Badges */
   .badge-admin  { background: #ffecd0 !important; color: #a05000 !important; }
+  .badge-leader { background: #f0e0ff !important; color: #6a1b9a !important; }
   .badge-member { background: #d0e8ff !important; color: #0050a0 !important; }
 
-  /* Footer */
+  .shot {
+    box-shadow: none !important;
+    border-color: #ccc !important;
+    page-break-inside: avoid;
+    max-width: 420px;
+  }
+  .shot-caption { color: #555 !important; }
+
   .manual-footer { color: #888 !important; border-color: #ccc !important; }
 
   section { page-break-inside: avoid; }
@@ -477,849 +508,751 @@ hr {
 <body>
 <div class="page-wrap">
 
-  <!-- Print / Save PDF button (screen only) -->
   <button class="print-btn" onclick="window.print()">🖨️ &nbsp;Print / Save as PDF</button>
-  <!-- Close button — handy when manual is opened as a new tab on iOS with no browser chrome -->
   <button class="close-btn" onclick="window.close()">✕ &nbsp;Close Manual</button>
-
-  <!-- Floating back-to-top button -->
   <button class="back-to-top" id="btn-back-top" onclick="window.scrollTo({top:0,behavior:'smooth'})">↑ Go To Beginning</button>
 
-  <!-- ═══════════════ COVER ═══════════════ -->
   <div class="cover">
     <div class="cover-title">BandNotes</div>
-    <div class="cover-sub">Sheet music annotations for your whole band</div>
-    <div class="cover-version">User Manual &nbsp;·&nbsp; V 4.47 &nbsp;·&nbsp; May 2026</div>
+    <div class="cover-sub">Sheet music, setlists, and notes for your whole band</div>
+    <div class="cover-version">User Manual &nbsp;·&nbsp; V 4.99 &nbsp;·&nbsp; January 2027</div>
   </div>
 
-  <!-- ═══════════════ TABLE OF CONTENTS ═══════════════ -->
   <div class="toc">
     <div class="toc-title">Contents</div>
     <ol>
       <li><a href="#overview">What is BandNotes?</a></li>
       <li><a href="#quickstart">Quick Start</a></li>
-      <li><a href="#start-screen">The Start Screen</a></li>
+      <li><a href="#start-screen">Start Screen &amp; Profile</a></li>
+      <li><a href="#roles">Roles</a></li>
       <li><a href="#groups">Band Groups</a></li>
-      <li><a href="#songlibrary">Song Library</a></li>
+      <li><a href="#people">People &amp; Singers</a></li>
+      <li><a href="#songlibrary">Song Library &amp; Search</a></li>
       <li><a href="#setlists">Setlists</a></li>
       <li><a href="#viewer">The Viewer</a></li>
-      <li><a href="#annotations">Adding &amp; Managing Notes</a></li>
-      <li><a href="#lasso">Lasso Selection Mode</a></li>
+      <li><a href="#annotations">Notes, Pencil &amp; Lasso</a></li>
       <li><a href="#metronome">Metronome</a></li>
+      <li><a href="#keys">Keys, Capo &amp; Chart Find</a></li>
+      <li><a href="#chord-helper">Chord Helper</a></li>
       <li><a href="#sharing">Sharing Notes</a></li>
       <li><a href="#print">Print &amp; Export</a></li>
-      <li><a href="#stats">Setlist Statistics</a></li>
+      <li><a href="#stats">Played Songs</a></li>
+      <li><a href="#arrange">Arranging Songs</a></li>
+      <li><a href="#legacy">Legacy Copies &amp; Replace PDF</a></li>
       <li><a href="#offline">Offline Mode</a></li>
       <li><a href="#backups">Backups &amp; Storage</a></li>
       <li><a href="#tips">Tips &amp; Troubleshooting</a></li>
-      <li><a href="#arrange">Arranging Songs</a></li>
-      <li><a href="#replace-pdf">Replacing a Song's PDF</a></li>
-      <li><a href="#chord-helper">Chord Helper</a></li>
     </ol>
   </div>
 
-  <!-- ═══════════════ 1. OVERVIEW ═══════════════ -->
   <section id="overview">
     <div class="section-number">Section 1</div>
     <h2>What is BandNotes?</h2>
-    <p>BandNotes is a tablet-first web app designed for musicians, bands, and orchestras who use digital sheet music during rehearsals and performances. It lets you open PDF sheet music, write text annotations directly on the pages (cues, dynamics, bowings, chord names, reminders — anything), and share those notes with your whole band in real time.</p>
-    <p>Everything runs inside a browser with no installation required. For the best experience, add it to your iPad Home Screen so it runs as a full-screen native-style app. All your notes are stored on your device and optionally backed up to the cloud so they follow you if you ever get a new tablet.</p>
+    <p>BandNotes is a tablet-first web app for bands and worship teams. You open PDF charts, write notes on the pages, keep a shared song library and setlists, and take the whole set on stage even when the venue has no Wi-Fi.</p>
+    <p>It runs in the browser. For the best experience, add it to your Home Screen so it opens full-screen like a native app. Your notes stay private to you. Shared songs and setlists belong to the group.</p>
 
-    <h3>Core capabilities</h3>
+    <h3>What you can do</h3>
     <ul>
-      <li><strong>Annotate PDFs</strong> — Place labelled text notes anywhere on a page with a double-tap.</li>
-      <li><strong>Multi-song setlists</strong> — Swipe between songs in a setlist without going back to a menu.</li>
-      <li><strong>Band Groups</strong> — Share setlists and songs across your whole band. Every member keeps their own private notes.</li>
-      <li><strong>Offline-first</strong> — Once a setlist has been opened, it is cached locally and works with no internet connection.</li>
-      <li><strong>Print or export</strong> — Print any session (with your annotations baked in) or save an annotated PDF.</li>
-      <li><strong>Lasso mode</strong> — Select, move, align, copy, or delete multiple notes at once.</li>
-      <li><strong>Metronome</strong> — Built-in click track in the viewer. Set BPM per song — the tempo syncs automatically when you swipe between songs.</li>
+      <li><strong>Read charts</strong> — Open a song or a whole setlist and swipe between songs.</li>
+      <li><strong>Find a song fast</strong> — Search by title or lyrics, or search by meaning when you remember the idea but not the title.</li>
+      <li><strong>Mark your part</strong> — Double-tap to add a text note, or use a stylus to write on the page.</li>
+      <li><strong>Keep the set together</strong> — Admins and worship leaders build setlists, assign singers, and set each singer’s key.</li>
+      <li><strong>Play in time</strong> — Use the metronome, chord helper, capo shapes, and zoom while you play.</li>
+      <li><strong>Work offline</strong> — After a setlist has been opened once, the PDFs stay on the device.</li>
     </ul>
   </section>
 
-  <!-- ═══════════════ 2. QUICK START ═══════════════ -->
   <section id="quickstart">
     <div class="section-number">Section 2</div>
     <h2>Quick Start</h2>
     <ol class="step-list">
-      <li><strong>Set your name.</strong> On the start screen, tap <strong>Change</strong> next to "Playing as" and enter your name. This is stored on-device and shown when you share notes with bandmates.</li>
-      <li><strong>Add to Home Screen (recommended).</strong> In Safari, tap the Share button ⎋ → <em>Add to Home Screen</em>. This makes BandNotes full-screen and keeps it available offline.</li>
-      <li><strong>Create or join a Band Group.</strong> Tap <strong>🎸 Band Groups</strong> → <strong>Create Group</strong> (if you are the admin) or <strong>Join Group</strong> (enter the 6-character invite code from your admin).</li>
-      <li><strong>Add songs to the library (admin).</strong> Inside your group, tap <strong>📚 Song Library</strong> → <strong>⬆ Add Song</strong> and choose one or more PDF files.</li>
-      <li><strong>Create a setlist (admin).</strong> Back in the group, tap <strong>✚ Setlist</strong>, give it a name, and add songs in order.</li>
-      <li><strong>Open the setlist.</strong> Tap the <strong>›</strong> arrow on any setlist row to open it in the viewer. Double-tap a page to add your first note.</li>
+      <li><strong>Set who you are.</strong> On the start screen, tap <strong>Playing as</strong>. Enter your name and a name for this device, such as iPad or Kindle Fire.</li>
+      <li><strong>Add to Home Screen.</strong> In Safari, tap Share → <em>Add to Home Screen</em>. BandNotes then opens full-screen and stays available offline.</li>
+      <li><strong>Join or create a group.</strong> Tap <strong>🎸 Band Groups</strong>. Members tap <strong>Join Group</strong> and enter the invite code. The person starting the band taps <strong>Create Group</strong>.</li>
+      <li><strong>Open a setlist.</strong> Tap the group, then tap <strong>›</strong> on a setlist. Swipe left or right to move between songs. Double-tap a page to add your first note.</li>
     </ol>
   </section>
 
-  <!-- ═══════════════ 3. START SCREEN ═══════════════ -->
   <section id="start-screen">
     <div class="section-number">Section 3</div>
-    <h2>The Start Screen</h2>
+    <h2>Start Screen &amp; Profile</h2>
+    <p>The start screen is the first page you see. From here you set your identity, open a group, or read this manual.</p>
+    <img class="shot" src="manual-img/start-screen.png" alt="BandNotes start screen">
+    <p class="shot-caption">Start screen. Tap Playing as to set your name and device.</p>
 
     <h3>Profile bar</h3>
-    <p>At the top of the start screen is the profile bar.</p>
     <table class="feature-table">
-      <thead><tr><th>Element</th><th>What it does</th></tr></thead>
+      <thead><tr><th>Control</th><th>Purpose</th><th>How it works</th></tr></thead>
       <tbody>
-        <tr><td>Playing as / Change</td><td>Your per-device display name. Shown to bandmates when you share notes. Tap <strong>Change</strong> to edit it.</td></tr>
-        <tr><td>☀️ / ☾ Theme</td><td>Toggles between dark mode (default) and light mode. The button shows ☀️ when you are in dark mode, and ☾ when in light mode. Your preference is saved between sessions.</td></tr>
-        <tr><td>↺ Refresh</td><td>Reloads the app. Useful if something appears stuck.</td></tr>
-        <tr><td>⛶ Fullscreen</td><td>Enters full-screen mode (see <a href="#tips">Tips</a> for iOS instructions).</td></tr>
+        <tr><td>Playing as</td><td>Shows who is using this device.</td><td>Tap the name to open the profile. The bar shows your name and device, such as “Darren · iPad”.</td></tr>
+        <tr><td>☀️ / ☾ Theme</td><td>Switches dark and light mode.</td><td>Tap to toggle. The choice is saved on this device.</td></tr>
+        <tr><td>↺ Refresh</td><td>Reloads the app.</td><td>Use this if a screen looks stuck or a new version just went live.</td></tr>
+        <tr><td>⛶ Fullscreen</td><td>Hides browser chrome.</td><td>On iPad, Add to Home Screen is the more reliable full-screen path.</td></tr>
       </tbody>
     </table>
 
-    <h3>Version badge</h3>
-    <p>Shows the current version of BandNotes (e.g. V 3.33). Useful when reporting issues to your admin.</p>
+    <h3>Your name and this device</h3>
+    <p>BandNotes asks for two things: your name, and a name for the device in your hands. The name appears when you share notes. The device name helps the admin tell one login from another in People, because each phone, tablet, and computer is its own row.</p>
+    <img class="shot" src="manual-img/profile.png" alt="Who are you profile dialog">
+    <p class="shot-caption">Profile. Both name and device are required. Sign out this device lets the next person use the same tablet.</p>
+    <ol class="step-list">
+      <li>Tap <strong>Playing as</strong>.</li>
+      <li>Enter <strong>Your name</strong> and <strong>This device</strong>.</li>
+      <li>Tap <strong>Save →</strong>. BandNotes updates your row in every group you belong to.</li>
+    </ol>
+    <p><strong>Sign out this device</strong> clears the current person from this tablet or phone. The next person enters their own name and device. Other devices stay signed in. The old People row stays until the admin removes it.</p>
 
-    <h3>🎸 Band Groups button</h3>
-    <p>Opens the Group screen where you can create, join, and manage band groups. This is the main entry point for shared setlists.</p>
-
-    <h3>📖 User Manual button</h3>
-    <p>Opens this manual in a new browser tab.</p>
-
-    <h3>Recent Private Sessions</h3>
-    <p>Below the main buttons, BandNotes shows a list of any sessions you have previously opened outside of a Band Group (e.g. a standalone PDF you loaded in an older version of the app). Each card shows the session name, the date it was last opened, and the number of notes saved. Tap a card to reopen that session in the viewer. Tap <strong>✕</strong> on a card to remove it from the list (your annotations are kept in local storage).</p>
-
-    <h3>Banners</h3>
-    <ul>
-      <li><strong>Offline banner</strong> — Appears at the top when you have no internet connection. Previously opened setlists still work offline.</li>
-    </ul>
+    <h3>Other start-screen items</h3>
+    <table class="feature-table">
+      <thead><tr><th>Item</th><th>Purpose</th><th>How it works</th></tr></thead>
+      <tbody>
+        <tr><td>Version badge</td><td>Shows the live app version.</td><td>Quote this number if you report a problem.</td></tr>
+        <tr><td>🎸 Band Groups</td><td>Opens your groups.</td><td>This is the main door into shared songs and setlists.</td></tr>
+        <tr><td>📖 User Manual</td><td>Opens this guide.</td><td>The manual opens in a new tab.</td></tr>
+        <tr><td>Recent private sessions</td><td>Reopens older standalone PDFs.</td><td>Tap a card to reopen it. Tap ✕ to hide the card. Notes stay on the device.</td></tr>
+        <tr><td>Offline banner</td><td>Warns that Wi-Fi is down.</td><td>Previously opened setlists still work. The banner clears when the connection returns.</td></tr>
+      </tbody>
+    </table>
   </section>
 
-  <!-- ═══════════════ 4. BAND GROUPS ═══════════════ -->
-  <section id="groups">
+  <section id="roles">
     <div class="section-number">Section 4</div>
-    <h2>Band Groups</h2>
-    <p>A Band Group is a shared workspace for your band. One person is the <strong>Admin</strong> who manages songs and setlists. Everyone else joins as a <strong>Member</strong>. Each person's annotations are always private to them.</p>
-
-    <h3>Admin vs Member</h3>
+    <h2>Roles</h2>
+    <p>Every group has three roles. Members play from the set. Worship leaders build the set and keep the library current. The admin also manages people and the group itself. Notes stay private in every role.</p>
     <table class="feature-table">
-      <thead><tr><th>Action</th><th>Admin <span class="badge badge-admin">Admin</span></th><th>Member <span class="badge badge-member">Member</span></th></tr></thead>
+      <thead><tr><th>Action</th><th>Admin</th><th>Worship leader</th><th>Member</th></tr></thead>
       <tbody>
-        <tr><td>View setlists &amp; open songs</td><td>✅</td><td>✅</td></tr>
-        <tr><td>Add / rename / delete songs</td><td>✅</td><td>—</td></tr>
-        <tr><td>Create / edit / delete setlists</td><td>✅</td><td>—</td></tr>
-        <tr><td>Mark setlist as performed</td><td>✅</td><td>—</td></tr>
-        <tr><td>Archive / restore setlists</td><td>✅</td><td>—</td></tr>
-        <tr><td>Duplicate a setlist</td><td>✅</td><td>—</td></tr>
-        <tr><td>Rename the group</td><td>✅</td><td>—</td></tr>
-        <tr><td>Delete the group</td><td>✅</td><td>—</td></tr>
-        <tr><td>Share / import notes</td><td>✅</td><td>✅</td></tr>
-        <tr><td>View Played Songs stats</td><td>✅</td><td>✅</td></tr>
+        <tr><td>Open setlists, search, take notes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+        <tr><td>View Played Songs</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+        <tr><td>Share and import notes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+        <tr><td>Create and edit setlists</td><td>Yes</td><td>Yes</td><td>—</td></tr>
+        <tr><td>Assign singers and keys</td><td>Yes</td><td>Yes</td><td>—</td></tr>
+        <tr><td>Add, arrange, rename, or delete songs</td><td>Yes</td><td>Yes</td><td>—</td></tr>
+        <tr><td>Move songs to Legacy</td><td>Yes</td><td>Yes</td><td>—</td></tr>
+        <tr><td>Manage the singer list</td><td>Yes</td><td>Yes</td><td>—</td></tr>
+        <tr><td>See and copy the invite code</td><td>Yes</td><td>Yes</td><td>—</td></tr>
+        <tr><td>Make someone a worship leader</td><td>Yes</td><td>—</td><td>—</td></tr>
+        <tr><td>Rename or delete the group</td><td>Yes</td><td>—</td><td>—</td></tr>
+        <tr><td>Leave the group</td><td>—</td><td>Yes</td><td>Yes</td></tr>
       </tbody>
     </table>
+  </section>
+
+  <section id="groups">
+    <div class="section-number">Section 5</div>
+    <h2>Band Groups</h2>
+    <p>A Band Group is the shared workspace for one band. Songs, setlists, singers, and play history live in the group. Each person’s notes stay on their own login.</p>
+    <img class="shot" src="manual-img/groups.png" alt="Band Groups list">
+    <p class="shot-caption">Band Groups. Create a group if you are starting one, or join with an invite code.</p>
 
     <h3>Creating a group <span class="badge badge-admin">Admin</span></h3>
+    <div class="shot-pair">
+      <div>
+        <img class="shot" src="manual-img/create-group.png" alt="Create Group dialog">
+        <p class="shot-caption">Create Group asks only for a name.</p>
+      </div>
+      <div>
+        <img class="shot" src="manual-img/join-group.png" alt="Join a Group dialog">
+        <p class="shot-caption">Join Group accepts the invite code. Paste fills it from the clipboard.</p>
+      </div>
+    </div>
     <ol class="step-list">
-      <li>Tap <strong>🎸 Band Groups</strong> on the start screen.</li>
-      <li>Tap <strong>Create Group</strong>.</li>
-      <li>Enter a group name and tap <strong>Create →</strong>.</li>
-      <li>Your group is created and a 6-character <strong>invite code</strong> is generated. Share this code with your band members.</li>
+      <li>Tap <strong>🎸 Band Groups</strong>, then <strong>Create Group</strong>.</li>
+      <li>Enter a name and tap <strong>Create →</strong>.</li>
+      <li>Open <strong>⚙ Settings</strong> and copy the invite code. Share that code with the band.</li>
     </ol>
 
     <h3>Joining a group <span class="badge badge-member">Member</span></h3>
     <ol class="step-list">
-      <li>Tap <strong>🎸 Band Groups</strong>.</li>
-      <li>Tap <strong>Join Group</strong>.</li>
-      <li>Enter the 6-character invite code from your admin (tap <strong>📋 Paste</strong> if you have it in your clipboard).</li>
+      <li>Tap <strong>🎸 Band Groups</strong>, then <strong>Join Group</strong>.</li>
+      <li>Enter the invite code, or tap <strong>📋 Paste</strong>.</li>
       <li>Tap <strong>Join →</strong>. The group appears in your list.</li>
     </ol>
-
     <div class="callout tip">
       <div class="callout-title">Tip — Recovering a lost group</div>
-      <p>If you clear browser data and lose your groups, open the app, tap <strong>Band Groups</strong> and BandNotes will automatically search the cloud for any groups you own. Alternatively, tap <strong>Join Group</strong> and enter your original invite code — this works for admins too and will restore your admin status.</p>
+      <p>If you clear browser data, open Band Groups. BandNotes looks in the cloud for groups you own. You can also tap Join Group and enter the original invite code. That restores admin access for the group owner.</p>
     </div>
 
-    <h3>Group detail header buttons</h3>
-    <p>Inside the group detail screen, the header bar contains the following buttons (some are role-dependent):</p>
+    <h3>Inside a group</h3>
+    <p>The group page lists setlists. Members see Played, the download folder, and Settings. Admins and worship leaders also see <strong>✚ Setlist</strong>.</p>
+    <div class="shot-pair">
+      <div>
+        <img class="shot" src="manual-img/group-detail.png" alt="Member view of a group">
+        <p class="shot-caption">Member view. Open a setlist with ›. Archived sets sit under the folder row.</p>
+      </div>
+      <div>
+        <img class="shot" src="manual-img/group-detail-admin.png" alt="Admin view of a group">
+        <p class="shot-caption">Admin and worship-leader view. ✚ Setlist and the ··· menu appear on each row.</p>
+      </div>
+    </div>
     <table class="feature-table">
       <thead><tr><th>Button</th><th>Who sees it</th><th>What it does</th></tr></thead>
       <tbody>
-        <tr><td>🎤 Played</td><td>Everyone</td><td>Opens the full Played Songs history for the group — all performed setlists with dates and song counts.</td></tr>
-        <tr><td>📁 Folder</td><td>Everyone</td><td>Sets the default local download folder for PDFs on this device (see <a href="#backups">Section 14</a>).</td></tr>
-        <tr><td>✚ Setlist</td><td>Admin only</td><td>Opens the setlist builder to create a new setlist.</td></tr>
-        <tr><td>⚙ Settings</td><td>Everyone</td><td>Opens the settings dropdown. Contents differ by role — see below.</td></tr>
+        <tr><td>🎤 Played</td><td>Everyone</td><td>Opens the group play history.</td></tr>
+        <tr><td>📁 Folder</td><td>Everyone, on desktop Chrome or Edge</td><td>Chooses the folder where exported PDFs are saved.</td></tr>
+        <tr><td>✚ Setlist</td><td>Admin and worship leader</td><td>Opens the setlist builder.</td></tr>
+        <tr><td>⚙ Settings</td><td>Everyone</td><td>Opens the menu for this role.</td></tr>
       </tbody>
     </table>
 
-    <h3>Group admin actions <span class="badge badge-admin">Admin</span></h3>
-    <p>Tap <strong>⚙ Settings</strong> in the group detail header to open the settings dropdown. As an admin you will see:</p>
+    <h3>Settings menus</h3>
+    <div class="shot-pair">
+      <div>
+        <img class="shot" src="manual-img/settings-member.png" alt="Member settings menu">
+        <p class="shot-caption">Member settings: Song Library and Leave Group.</p>
+      </div>
+      <div>
+        <img class="shot" src="manual-img/settings-admin.png" alt="Admin settings menu">
+        <p class="shot-caption">Admin settings. The invite code in this picture is an example.</p>
+      </div>
+    </div>
     <table class="feature-table">
-      <thead><tr><th>Item</th><th>What it does</th></tr></thead>
+      <thead><tr><th>Item</th><th>Who sees it</th><th>What it does</th></tr></thead>
       <tbody>
-        <tr><td>Invite code</td><td>Your 6-character invite code is shown inline. Tap the <strong>📋 Copy</strong> button next to it to copy it to the clipboard and share it with new members.</td></tr>
-        <tr><td>📚 Song Library</td><td>Opens the Song Library for this group.</td></tr>
-        <tr><td>✏️ Rename Group</td><td>Changes the group's name.</td></tr>
-        <tr><td>🗑 Delete Group</td><td>Permanently deletes the group, all setlists, and all members' access. This cannot be undone.</td></tr>
-      </tbody>
-    </table>
-
-    <h3>Member settings <span class="badge badge-member">Member</span></h3>
-    <p>Tap <strong>⚙ Settings</strong> in the group detail header. As a member you will see:</p>
-    <table class="feature-table">
-      <thead><tr><th>Item</th><th>What it does</th></tr></thead>
-      <tbody>
-        <tr><td>📚 Song Library</td><td>Opens the Song Library for this group (browse songs — adding and deleting requires admin access).</td></tr>
-        <tr><td>🚩 Leave Group</td><td>Removes you from the group. Your private annotations are kept on your device but you will no longer see the group's setlists.</td></tr>
+        <tr><td>Invite code</td><td>Admin and worship leader</td><td>Shows the code. Tap Copy to share it.</td></tr>
+        <tr><td>📚 Song Library</td><td>Everyone</td><td>Opens the group’s songs.</td></tr>
+        <tr><td>🎤 Singers</td><td>Admin and worship leader</td><td>Adds or removes names used on setlists.</td></tr>
+        <tr><td>👥 People</td><td>Admin</td><td>Shows every device login and lets you set roles.</td></tr>
+        <tr><td>✏️ Rename Group</td><td>Admin</td><td>Changes the group name.</td></tr>
+        <tr><td>🗑 Delete Group</td><td>Admin</td><td>Permanently deletes the group, its songs, and its setlists.</td></tr>
+        <tr><td>🚪 Leave Group</td><td>Member and worship leader</td><td>Removes you from the group. Your private notes stay on this device.</td></tr>
       </tbody>
     </table>
   </section>
 
-  <!-- ═══════════════ 5. SONG LIBRARY ═══════════════ -->
-  <section id="songlibrary">
-    <div class="section-number">Section 5</div>
-    <h2>Song Library</h2>
-    <p>The Song Library holds all the PDF sheet music for your group. Songs are uploaded once by an admin and are then available to all members.</p>
+  <section id="people">
+    <div class="section-number">Section 6</div>
+    <h2>People &amp; Singers</h2>
 
-    <h3>Opening the library</h3>
-    <p>Both admins and members access the Song Library via <strong>⚙ Settings → 📚 Song Library</strong> in the group detail header.</p>
-
-    <h3>Searching songs</h3>
-    <p>An <strong>A–Z filter bar</strong> sits above the song list. Tap a letter to show only songs whose name starts with that letter. When a filter is active, a <strong>✕ Clear</strong> button appears at the end of the bar — tap it to restore the full list.</p>
-
-    <h3>Adding songs <span class="badge badge-admin">Admin</span></h3>
+    <h3>People <span class="badge badge-admin">Admin</span></h3>
+    <p>People lists every device that has joined. One person with an iPad and a phone appears twice, once for each device. Use this screen to make a worship leader, return someone to member, or remove a login that is no longer used.</p>
+    <img class="shot" src="manual-img/people.png" alt="People list with roles and devices">
+    <p class="shot-caption">People. Each row is one device login. Names in this picture are examples.</p>
     <ol class="step-list">
-      <li>Tap <strong>⬆ Add Song</strong> in the library header.</li>
-      <li>Tap the upload zone and select one or more PDF files from your device.</li>
-      <li>Edit the name for each song (the file name is pre-filled — remove the .pdf extension if needed).</li>
-      <li>Tap <strong>Upload</strong>. A progress indicator shows each upload. Songs are available to the whole group immediately.</li>
+      <li>Open the group, tap <strong>⚙ Settings → 👥 People</strong>.</li>
+      <li>Tap <strong>Make leader</strong> to give that login worship-leader tools. Tap <strong>Make member</strong> to take those tools away.</li>
+      <li>Tap <strong>Remove</strong> to drop a login. That device loses the group the next time it refreshes. The admin row stays.</li>
     </ol>
 
+    <h3>Singers <span class="badge badge-leader">Leader</span></h3>
+    <p>Singers are the names you assign on a setlist. They are separate from People. A singer can be anyone who leads a song, even if that person never opens BandNotes.</p>
+    <img class="shot" src="manual-img/singers.png" alt="Group singers list">
+    <p class="shot-caption">Singers. Add a name, then pick that name on each song in the setlist builder.</p>
+    <ol class="step-list">
+      <li>Open <strong>⚙ Settings → 🎤 Singers</strong>.</li>
+      <li>Type a name and tap <strong>Add</strong>.</li>
+      <li>Tap <strong>✕</strong> beside a name to remove it from the list. Past setlists keep the name they already stored.</li>
+      <li>Tap <strong>Done</strong>.</li>
+    </ol>
+    <p>You can also add a singer from the setlist builder: open the singer menu on a song and choose <strong>＋ Add singer…</strong>.</p>
+  </section>
+
+  <section id="songlibrary">
+    <div class="section-number">Section 7</div>
+    <h2>Song Library &amp; Search</h2>
+    <p>The Song Library holds every chart for the group. Upload a PDF once, then every member can open it, search it, and add notes.</p>
+    <img class="shot" src="manual-img/song-library.png" alt="Song Library list">
+    <p class="shot-caption">Song Library. Text search is the default. Tap a song to open it. Played songs show a count.</p>
+    <p>Open the library from <strong>⚙ Settings → 📚 Song Library</strong>. Admins and worship leaders also see <strong>⬆ Add Song</strong> and <strong>📊 Export</strong>.</p>
+
+    <h3>Text search</h3>
+    <p>Text search looks through song titles and the words printed on the chart. It is the default mode. Type a title, a lyric line, or a distinctive phrase. Matching songs stay in the list, and a yellow snippet shows the words that matched.</p>
+    <img class="shot" src="manual-img/text-search.png" alt="Text search for forgiveness">
+    <p class="shot-caption">Text search for “forgiveness”. The yellow snippet is the matching lyric. Tap ✕ to clear the search.</p>
+    <p>When you open a song from a text search, BandNotes highlights that same phrase on the chart so you can see where it sits.</p>
+
+    <h3>Meaning search</h3>
+    <p>Meaning search is for the times you remember the story or theme, not the title. Switch to <strong>Meaning</strong> and type a phrase such as “woman at the well” or “prodigal son”. BandNotes compares your words with on-device song summaries, themes, and scripture links. It shows the eight closest songs and a yellow reason under each title.</p>
+    <img class="shot" src="manual-img/meaning-search.png" alt="Meaning search for woman at the well">
+    <p class="shot-caption">Meaning search. Each result explains why it is related. Legacy copies stay out of meaning results.</p>
     <div class="callout note">
-      <div class="callout-title">Note — File size</div>
-      <p>Uploading large PDFs (over 20 MB) on slow connections may time out after 60 seconds. If that happens, compress the PDF first using a tool like Smallpdf or Adobe Acrobat before retrying.</p>
+      <div class="callout-title">On this device</div>
+      <p>Meaning search runs on the tablet or phone. It uses the song notes stored with the app. It does not send your search to the internet.</p>
     </div>
 
-    <h3>Song actions (··· context menu)</h3>
-    <p>Tap the <strong>···</strong> button on any song row to open a context menu. Available options depend on your role and whether the song has been performed:</p>
+    <h3>Spell check</h3>
+    <p>If nothing matches, BandNotes checks the words against the library vocabulary. A near miss such as “forgivness” produces a Did you mean suggestion. Tap the suggestion to search again with the corrected spelling.</p>
+    <img class="shot" src="manual-img/spell-check.png" alt="Spell check suggesting forgiveness">
+    <p class="shot-caption">Spell check. “forgivness” offers “forgiveness” so you can see why the list is empty.</p>
+
+    <h3>A–Z filter</h3>
+    <p>Tap a letter to show songs whose titles start with that letter. Search and the letter filter work together. Tap ✕ in the search box to clear the typed words.</p>
+
+    <h3>Adding songs <span class="badge badge-leader">Leader</span></h3>
+    <ol class="step-list">
+      <li>Tap <strong>⬆ Add Song</strong>.</li>
+      <li>Choose one or more PDF files.</li>
+      <li>Edit each song name if needed. Names that end in <code>-chords-G</code> tell BandNotes the chart key.</li>
+      <li>Tap <strong>Upload</strong>. The songs appear for the whole group.</li>
+    </ol>
+    <div class="callout note">
+      <div class="callout-title">File size</div>
+      <p>A very large PDF on a slow connection can time out. Compress the file and try again if that happens.</p>
+    </div>
+
+    <h3>Song menu</h3>
+    <p>Tap <strong>···</strong> on a song row. Members see Play history after a song has been performed. Admins and worship leaders see the full menu.</p>
+    <img class="shot" src="manual-img/library-menu.png" alt="Song library actions menu">
+    <p class="shot-caption">Song menu for an admin or worship leader.</p>
     <table class="feature-table">
       <thead><tr><th>Option</th><th>Who sees it</th><th>What it does</th></tr></thead>
       <tbody>
-        <tr><td>🎤 Play history</td><td>Everyone (only if played)</td><td>Shows every setlist the song was performed in with the date. Visible to all members once the song has a non-zero play count.</td></tr>
-        <tr><td>✂️ Arrange sections</td><td>Admin only</td><td>Opens the Arrangement editor to slice the PDF into named sections and define a custom playing order. See <a href="#arrange">Section 16</a>.</td></tr>
-        <tr><td>🔄 Replace PDF</td><td>Admin only</td><td>Swaps the PDF file while keeping all annotations, BPM, play history, and arrangements intact. See <a href="#replace-pdf">Section 17</a>.</td></tr>
-        <tr><td>✏️ Rename</td><td>Admin only</td><td>Changes the song name across all setlists immediately.</td></tr>
-        <tr><td>🗑 Delete</td><td>Admin only</td><td>Permanently removes the song and its PDF from storage. Cannot be undone.</td></tr>
+        <tr><td>🎤 Play history</td><td>Everyone, after the song has been played</td><td>Lists each performed setlist, date, singer, and key.</td></tr>
+        <tr><td>➕ Add to setlist</td><td>Admin and worship leader</td><td>Picks an open setlist and places this song at the end. See <a href="#setlists">Setlists</a>.</td></tr>
+        <tr><td>✂️ Arrange sections</td><td>Admin and worship leader</td><td>Opens the arrangement editor.</td></tr>
+        <tr><td>🔄 Replace PDF</td><td>Admin and worship leader</td><td>Swaps the chart file and keeps notes, tempo, and history.</td></tr>
+        <tr><td>✏️ Rename</td><td>Admin and worship leader</td><td>Changes the song name everywhere it appears.</td></tr>
+        <tr><td>Add to Legacy</td><td>Admin and worship leader</td><td>Moves an older key out of the main list.</td></tr>
+        <tr><td>Make default</td><td>Admin and worship leader, on a Legacy song</td><td>Makes that copy the main library song again.</td></tr>
+        <tr><td>🗑 Delete</td><td>Admin and worship leader</td><td>Removes the PDF and saved notes for that song.</td></tr>
       </tbody>
     </table>
 
-    <h3>Opening a song directly</h3>
-    <p>Tap the <strong>›</strong> arrow or anywhere on the song row (outside the ··· button) to open the song in the viewer. Your annotations for that song are loaded automatically. Tapping <strong>‹ Back</strong> in the viewer returns you directly to the Song Library (not to the setlist screen).</p>
-
-    <h3>Play history</h3>
-    <p>If a song has been performed (via a setlist marked as performed), a <strong>🎤</strong> button appears on its row showing the play count (e.g. <em>🎤 Played 4×</em>). Tap it to see every setlist the song was performed in with the date. This is visible to <strong>all members</strong>, not just admins. The <strong>🎤 Played</strong> button in the song library header also opens the full group-wide Played Songs history from this screen.</p>
-
-    <h3>Exporting to Excel <span class="badge badge-admin">Admin</span></h3>
-    <p>Tap the <strong>📊</strong> button in the Song Library header to download an Excel spreadsheet (<code>.xlsx</code>) of the entire song library. BandNotes scans every song and automatically extracts:</p>
-    <ul>
-      <li><strong>Song Name</strong> — as it appears in the library.</li>
-      <li><strong>CCLI</strong> — the CCLI Song/License number read directly from the PDF text (e.g. <em>CCLI Song No. 1234567</em>). Left blank if not found.</li>
-      <li><strong>Key</strong> — read from the last word of the song name (e.g. a song named &ldquo;Amazing Grace E&rdquo; extracts key <em>E</em>).</li>
-    </ul>
-    <p>The file is named <em>GroupName – Song Library.xlsx</em> and downloads automatically. This is an admin-only feature — the 📊 button is hidden from members.</p>
+    <h3>Export to Excel <span class="badge badge-leader">Leader</span></h3>
+    <p>Tap <strong>📊 Export</strong> to download a spreadsheet of the library. BandNotes fills in the song name, any CCLI number it can read from the PDF, and the key taken from the song name.</p>
   </section>
 
-  <!-- ═══════════════ 6. SETLISTS ═══════════════ -->
   <section id="setlists">
-    <div class="section-number">Section 6</div>
+    <div class="section-number">Section 8</div>
     <h2>Setlists</h2>
-    <p>Setlists are ordered playlists of songs from your library. Opening a setlist loads every song in sequence so you can swipe between them without interruptions during a performance.</p>
+    <p>A setlist is an ordered list of library songs. Open it once and swipe through the whole set. Each song can carry a singer and a key for that service.</p>
 
-    <h3>Creating a setlist <span class="badge badge-admin">Admin</span></h3>
+    <h3>Creating or editing a setlist <span class="badge badge-leader">Leader</span></h3>
+    <img class="shot" src="manual-img/setlist-builder.png" alt="Edit Setlist builder">
+    <p class="shot-caption">Setlist builder. Each song has a singer, a key, and Make default. Save for a singer stores that singer’s usual key.</p>
     <ol class="step-list">
-      <li>On the group screen, tap <strong>✚ Setlist</strong>.</li>
-      <li>Enter a setlist name.</li>
-      <li>Use the <strong>A–Z filter</strong> to quickly find songs, then tap <strong>＋</strong> to add them in order.</li>
-      <li>Use <strong>↑ / ↓</strong> arrows in the selected list to reorder songs. Tap <strong>✕</strong> to remove a song.</li>
-      <li>Tap <strong>Save Setlist ✓</strong> when done.</li>
+      <li>On the group page, tap <strong>✚ Setlist</strong>, or tap <strong>··· → Edit setlist</strong> on an existing set.</li>
+      <li>Enter a name.</li>
+      <li>Find songs with search or A–Z, then tap <strong>＋</strong> to add them.</li>
+      <li>Use <strong>↑ / ↓</strong> to reorder. Tap <strong>✕</strong> to remove a song.</li>
+      <li>Pick a singer. If that singer already has a saved key for the song, BandNotes fills it in.</li>
+      <li>Change the key if this service needs a different one. Choose <strong>Original</strong> to keep the chart as printed.</li>
+      <li>Tap <strong>Save →</strong>.</li>
     </ol>
 
-    <h3>Editing a setlist <span class="badge badge-admin">Admin</span></h3>
-    <p>Tap <strong>···</strong> on any setlist row → <strong>Edit setlist</strong>. The same builder opens with the existing songs pre-loaded. Note: editing is only available on setlists that have not yet been marked as performed.</p>
+    <h3>Singer keys and Make default</h3>
+    <ul>
+      <li><strong>Save for {name}</strong> stores this key as that singer’s usual key for the song. Next time you pick the singer, the key fills in.</li>
+      <li>If the key already matches the saved singer key, the row shows <em>{name}’s key</em>.</li>
+      <li><strong>Make default</strong> updates the library song name to this key when you save the setlist. Use it when the whole band should treat this key as the new main chart.</li>
+    </ul>
+    <p>In the viewer, the assigned singer’s name floats on the chart so everyone can see who is leading.</p>
 
-    <h3>Setlist context menu (···) <span class="badge badge-admin">Admin</span></h3>
+    <h3>Add to setlist from the library</h3>
+    <p>When you find a song in the library, you can drop it onto a set without opening the builder first.</p>
+    <img class="shot" src="manual-img/add-to-setlist.png" alt="Add to setlist picker">
+    <p class="shot-caption">Add to setlist. Pick an open set. BandNotes then opens Edit Setlist with the song at the end.</p>
+    <ol class="step-list">
+      <li>In the Song Library, tap <strong>··· → ➕ Add to setlist</strong>. From the viewer, use <strong>⋯ → Add to setlist</strong>.</li>
+      <li>Tap the setlist you want. Performed and archived sets are left out of this list.</li>
+      <li>Edit Setlist opens with the song at the end. Assign a singer and key if you want, then tap <strong>Save →</strong>.</li>
+    </ol>
+    <p>If the song is already in that set, the picker says so. You can still open the set and save.</p>
+
+    <h3>Setlist menu <span class="badge badge-leader">Leader</span></h3>
+    <img class="shot" src="manual-img/setlist-menu.png" alt="Setlist actions menu">
+    <p class="shot-caption">Setlist menu. Edit setlist is available until the set is marked performed.</p>
     <table class="feature-table">
       <thead><tr><th>Option</th><th>What it does</th></tr></thead>
       <tbody>
-        <tr><td>Mark as performed</td><td>Records that this setlist was performed. Increments each song's play count. Shows a 🎤 badge on the row. Cannot be undone but can be un-marked.</td></tr>
-        <tr><td>Edit setlist</td><td>Opens the setlist builder to change the name or song order. Only shown if not yet performed.</td></tr>
-        <tr><td>Duplicate</td><td>Creates a copy of the setlist with a new name you choose. Useful for recurring gigs.</td></tr>
-        <tr><td>Archive</td><td>Hides the setlist from the main list and moves it to the archived section. The setlist and all data are preserved.</td></tr>
-        <tr><td>Delete</td><td>Permanently deletes the setlist. Only enabled on setlists that have not been performed. Cannot be undone.</td></tr>
+        <tr><td>Mark as performed</td><td>Records the service. Each song’s play count goes up. You can un-mark it later.</td></tr>
+        <tr><td>Edit setlist</td><td>Opens the builder. Hidden after the set is marked performed.</td></tr>
+        <tr><td>Assign singers</td><td>Opens the same builder with singer and key controls, including after the set is performed.</td></tr>
+        <tr><td>Duplicate</td><td>Copies the set under a new name. Useful for a repeating service.</td></tr>
+        <tr><td>Archive</td><td>Moves the set out of the main list. The songs and history stay.</td></tr>
+        <tr><td>Delete</td><td>Permanently removes a set that has not been performed.</td></tr>
       </tbody>
     </table>
 
     <h3>Opening a setlist</h3>
-    <p>Tap anywhere on a setlist row to see a tooltip listing the songs it contains. Tap the <strong>›</strong> arrow to open the setlist in the viewer. BandNotes downloads all songs (or loads them from cache if offline) and your personal annotations are loaded automatically.</p>
+    <p>Tap <strong>›</strong> to open the set. BandNotes downloads the PDFs, or loads them from the device if they are already cached. Your notes come back with each song.</p>
 
     <h3>Archived setlists</h3>
-    <p>Archived setlists are hidden under a collapsible <strong>📦 N archived setlists</strong> section at the bottom of the list. Tap the section header to expand or collapse it. While expanded, a <strong>A→Z / Z→A</strong> sort toggle lets you quickly find setlists by name.</p>
-    <p>Archived setlists behave identically to active ones: <strong>tap the row</strong> to see the song list tooltip (if available), and <strong>tap the › arrow</strong> to open the setlist in the viewer.</p>
-    <p>To restore an archived setlist to the main list, tap <strong>···</strong> → <strong>Restore</strong>.</p>
-
-    <div class="callout tip">
-      <div class="callout-title">Tip — Setlist song list tooltip</div>
-      <p>If an older setlist was uploaded with a plain text song list (rather than library song IDs), tapping the row shows a tooltip with the song names. Tap <strong>›</strong> to open it.</p>
-    </div>
+    <p>Archived sets sit under <strong>📦 N archived setlists</strong>. Tap that row to expand it. Use <strong>A → Z</strong> to sort. Open an archived set the same way as a current one. To bring it back, tap <strong>··· → Restore</strong>.</p>
   </section>
 
-  <!-- ═══════════════ 7. THE VIEWER ═══════════════ -->
   <section id="viewer">
-    <div class="section-number">Section 7</div>
+    <div class="section-number">Section 9</div>
     <h2>The Viewer</h2>
-    <p>The viewer is the full-screen sheet music display. It renders every page of every song in the setlist at full Retina quality.</p>
+    <p>The viewer is the full-screen chart. It draws every page of the song, keeps your notes on top, and lets you move through the set without going back to a menu.</p>
+    <img class="shot" src="manual-img/viewer.png" alt="Song viewer with highlighted lyric">
+    <p class="shot-caption">Viewer. After a text search, the matching lyric is highlighted in yellow.</p>
 
-    <h3>Viewer header</h3>
+    <h3>Header controls</h3>
     <table class="feature-table">
-      <thead><tr><th>Element</th><th>What it does</th></tr></thead>
+      <thead><tr><th>Control</th><th>Purpose</th><th>How it works</th></tr></thead>
       <tbody>
-        <tr><td>‹ Back</td><td>Saves your notes and returns to the group or start screen.</td></tr>
-        <tr><td>Song name / title</td><td>Shows the name of the currently visible song.</td></tr>
-        <tr><td>◁ / ▷ arrows</td><td>Navigate to the previous / next song in the setlist.</td></tr>
-        <tr><td>1 / 5 counter</td><td>Shows the current song position. Tap it to open the jump menu.</td></tr>
-        <tr><td>↩ / ↪ Undo / Redo</td><td>Undo or redo the last annotation change (add, delete, edit, move, paste, align, clear). Grayed out when no history is available. Keyboard: <strong>Ctrl+Z</strong> / <strong>Ctrl+Shift+Z</strong> (or <strong>Ctrl+Y</strong>) on desktop.</td></tr>
-        <tr><td>👥 Shared chip</td><td>Appears (purple) when a bandmate has shared notes for a song. Tap to view and import them.</td></tr>
-        <tr><td>⛶ Fullscreen</td><td>Toggles full-screen mode.</td></tr>
-        <tr><td>BPM / Metronome</td><td>Opens the metronome popover. Set BPM with − / + or type it in. Tap ▶ Start / ■ Stop to run the click track. The header flashes red on each beat. BPM is saved per song and syncs when you swipe.</td></tr>
-        <tr><td>⋯ Menu</td><td>Opens the dropdown with: <strong>Share notes</strong>, <strong>Note style</strong>, <strong>Print</strong>, <strong>Print to PDF</strong>, <strong>Clear all notes</strong>, and — for admins viewing a group setlist — <strong>✏️ Edit setlist</strong> (opens the setlist builder without leaving the viewer).</td></tr>
+        <tr><td>‹ Back</td><td>Leaves the viewer.</td><td>Saves notes and returns to the library or group.</td></tr>
+        <tr><td>Song title</td><td>Shows the current song.</td><td>Updates as you swipe.</td></tr>
+        <tr><td>◁ / ▷</td><td>Moves to the previous or next song.</td><td>Same as a horizontal swipe.</td></tr>
+        <tr><td>Song counter</td><td>Shows position, such as 2 / 6.</td><td>Tap it to jump to any song in the set.</td></tr>
+        <tr><td>BPM button</td><td>Opens the metronome.</td><td>Shows the saved tempo, or Set BPM if none is stored.</td></tr>
+        <tr><td>✎ Pencil</td><td>Turns stylus writing on.</td><td>Only a pen draws. A finger still scrolls.</td></tr>
+        <tr><td>⌫ Eraser</td><td>Removes ink strokes.</td><td>Rub the stylus over a stroke to erase it.</td></tr>
+        <tr><td>↩ / ↪</td><td>Undo and redo.</td><td>Works for notes and ink. Keyboard: Ctrl+Z and Ctrl+Y.</td></tr>
+        <tr><td>− 100% ＋</td><td>Zooms the chart.</td><td>Range is 50% to 300%, in 10% steps. The zoom is saved on this device.</td></tr>
+        <tr><td>⛶</td><td>Full screen.</td><td>Hides browser chrome where the device allows it.</td></tr>
+        <tr><td>⋯</td><td>More actions.</td><td>Share notes, note style, capo, print, and clear.</td></tr>
+        <tr><td>👥 Shared</td><td>Shows notes a bandmate shared.</td><td>Tap the purple chip to view and import them.</td></tr>
       </tbody>
     </table>
 
-    <h3>Navigating between songs</h3>
+    <img class="shot" src="manual-img/viewer-menu.png" alt="Viewer more menu">
+    <p class="shot-caption">The ⋯ menu. Admins and worship leaders also see Add to setlist, and Edit setlist when a set is open.</p>
+
+    <h3>Moving through a set</h3>
     <div class="gesture-grid">
       <div class="gesture-card">
         <div class="gesture-icon">👆</div>
-        <div class="gesture-label">Swipe left / right</div>
-        <div class="gesture-desc">Swipe horizontally on the page area to move to the next or previous song.</div>
+        <div class="gesture-label">Swipe left or right</div>
+        <div class="gesture-desc">Move to the next or previous song. Vertical swipes scroll the current song.</div>
       </div>
       <div class="gesture-card">
         <div class="gesture-icon">◁ ▷</div>
-        <div class="gesture-label">Prev / Next buttons</div>
-        <div class="gesture-desc">Tap the arrow buttons in the header to step through the setlist.</div>
+        <div class="gesture-label">Arrow buttons</div>
+        <div class="gesture-desc">Step through the set from the header.</div>
       </div>
       <div class="gesture-card">
         <div class="gesture-icon">☰</div>
         <div class="gesture-label">Jump menu</div>
-        <div class="gesture-desc">Tap the song counter (e.g. "2 / 5") to open a list of all songs. Tap any song to jump straight to it.</div>
+        <div class="gesture-desc">Tap the song counter and pick any song.</div>
       </div>
     </div>
-
-    <h3>Scrolling within a song</h3>
-    <p>Scroll vertically within a song in the normal way (swipe up/down). Each page of the PDF is displayed full-width, one after another. Horizontal swipes are reserved for song navigation.</p>
-
     <div class="callout tip">
-      <div class="callout-title">Tip — Resistance at the edges</div>
-      <p>If you are on the first or last song and try to swipe past it, the track resists slightly (20% elasticity) to make it obvious you have reached the end of the setlist.</p>
+      <div class="callout-title">Tip — End of the set</div>
+      <p>If you swipe past the first or last song, the page resists so you can feel the end of the setlist.</p>
     </div>
   </section>
 
-  <!-- ═══════════════ 8. ANNOTATIONS ═══════════════ -->
-  <section id="metronome">
-    <div class="section-number">Metronome</div>
-    <h2>Metronome</h2>
-    <p>The metronome is a built-in click track that lives in the viewer header. The button shows the current BPM — or <strong>Set BPM</strong> (dimmed) when no tempo has been saved for the current song. Tap it to open the popover.</p>
-    <table class="feature-table">
-      <thead><tr><th>Control</th><th>What it does</th></tr></thead>
-      <tbody>
-        <tr><td>− / + buttons</td><td>Decrease or increase BPM by 1. Hold down to repeat continuously.</td></tr>
-        <tr><td>Number input</td><td>Tap the number to focus it and type a BPM value directly. Press Enter or tap elsewhere to apply.</td></tr>
-        <tr><td>Tap</td><td>Large oversized button. Tap it in time with the song to set the tempo by feel. After 2 taps BandNotes starts averaging the interval (up to the last 8 taps). The BPM updates live as you tap. Resets automatically after a 3-second pause.</td></tr>
-        <tr><td>▶ Start / ■ Stop</td><td>Starts or stops the click track. While running, the viewer header flashes red on every beat.</td></tr>
-        <tr><td>🔊 Sound</td><td>Choose the click sound: <strong>Off</strong> (silent flash only), <strong>Click</strong>, <strong>Beep</strong>, or <strong>Wood</strong>. Your choice is saved per device.</td></tr>
-        <tr><td>♪ Subdivision</td><td>Choose between <strong>♩ 1/4</strong> (one click per beat, quarter notes) and <strong>♪ 1/8</strong> (two clicks per beat, eighth notes). Saved per device.</td></tr>
-      </tbody>
-    </table>
-    <p>BPM is <strong>saved per song</strong> in the cloud. When you swipe to a song that has a saved BPM, the metronome updates to that tempo automatically. Manually changing the BPM while viewing a song writes it back immediately.</p>
-    <p>If you navigate to a song with no saved BPM while the metronome is running, it <strong>stops automatically</strong> and a hint appears. The button label reverts to <strong>Set BPM</strong> so you know to set one.</p>
-    <div class="callout tip">
-      <div class="callout-title">Tip — Auto-stop</div>
-      <p>The metronome stops automatically when you tap ‹ Back to leave the viewer.</p>
-    </div>
-  </section>
-
-  <!-- ═══════════════ 8. ANNOTATIONS ═══════════════ -->
   <section id="annotations">
-    <div class="section-number">Section 8</div>
-    <h2>Adding &amp; Managing Notes</h2>
+    <div class="section-number">Section 10</div>
+    <h2>Notes, Pencil &amp; Lasso</h2>
+    <p>Notes are private. What you write on a chart stays on your login. Bandmates see their own marks.</p>
 
-    <h3>Adding a note</h3>
+    <h3>Adding a text note</h3>
     <div class="gesture-grid">
       <div class="gesture-card">
         <div class="gesture-icon">✌️</div>
-        <div class="gesture-label">Double-tap (touch)</div>
-        <div class="gesture-desc">Double-tap anywhere on a page to open the note input at that position.</div>
+        <div class="gesture-label">Double-tap</div>
+        <div class="gesture-desc">Double-tap the page to open the note box at that spot.</div>
       </div>
       <div class="gesture-card">
         <div class="gesture-icon">🖱️</div>
-        <div class="gesture-label">Double-click (mouse)</div>
-        <div class="gesture-desc">Double-click anywhere on a page to open the note input at that position (PC / desktop).</div>
+        <div class="gesture-label">Double-click</div>
+        <div class="gesture-desc">On a computer, double-click the page.</div>
       </div>
     </div>
-    <p>A text input and <strong>Done / ✕</strong> buttons appear at the tapped position. Type your note and either tap <strong>Done</strong>, press <strong>Enter</strong>, or tap anywhere else to commit. Tap <strong>✕</strong> or press <strong>Escape</strong> to cancel without saving.</p>
-    <p>On iOS, the keyboard <strong>Done</strong> key also commits the note.</p>
+    <p>Type the note, then tap <strong>Done</strong>, press Enter, or tap elsewhere. Tap <strong>✕</strong> or press Escape to cancel. After you copy a note, the next double-tap pastes that text so you can place it again.</p>
 
-    <div class="callout tip">
-      <div class="callout-title">Tip — Paste a copied note</div>
-      <p>After copying a note (see below), double-tap anywhere to open input — the copied text is automatically pasted into the field so you can quickly place it at a new position.</p>
-    </div>
+    <h3>Editing, copying, or deleting a note</h3>
+    <p>Double-tap an existing note to open the action bar: <strong>✎ Edit</strong>, <strong>📋 Copy</strong>, <strong>🗑 Delete</strong>, or <strong>✕</strong> to close.</p>
 
-    <h3>Editing or deleting a note</h3>
-    <p>Double-tap any existing note label to open the action toast:</p>
-    <table class="feature-table">
-      <thead><tr><th>Button</th><th>Action</th></tr></thead>
-      <tbody>
-        <tr><td>✎ Edit</td><td>Reopens the note input pre-filled with the existing text. Saving replaces the note at the same position.</td></tr>
-        <tr><td>📋 Copy</td><td>Copies the note text. Double-tap elsewhere to paste it as a new note.</td></tr>
-        <tr><td>🗑 Delete</td><td>Removes the note immediately.</td></tr>
-        <tr><td>✕</td><td>Dismisses the toast without changing anything.</td></tr>
-      </tbody>
-    </table>
-    <p>The toast closes automatically after 6 seconds.</p>
-
-    <h3>Dragging a note</h3>
-    <p>Press and hold a note label for <strong>1 second</strong> until the cursor changes, then drag it to a new position on the page. Release to drop. The note's position is saved automatically.</p>
+    <h3>Moving a note</h3>
+    <p>Press and hold a note for about one second, then drag it. Release to drop. The new place is saved.</p>
 
     <h3>Note style</h3>
-    <p>Tap <strong>⋯ menu → ✎ Note style</strong> to open the style panel:</p>
+    <p>Tap <strong>⋯ → Note style</strong>. Pick a color and use − / + to set the size from 8pt to 36pt. Tap Done. Existing notes and new notes use that style.</p>
+
+    <h3>Pencil ink</h3>
+    <p>The pencil is for a stylus. Turn it on, then write on the page. Finger scrolling still works, so you can move the chart without leaving a mark. Ink is stored on this device for that song.</p>
     <ul>
-      <li><strong>Color</strong> — Choose from 10 colors including a pure white and a neutral gray.</li>
-      <li><strong>Size</strong> — Use <strong>−</strong> / <strong>+</strong> to adjust font size from 8pt to 36pt in 2pt steps.</li>
+      <li>Tap <strong>✎</strong> to turn the pencil on. Tap it again to turn it off.</li>
+      <li>Tap <strong>⌫</strong> to erase. Rub the stylus over a stroke.</li>
+      <li>Tap <strong>⋯ → Clear ink</strong> to remove every stroke on the current session.</li>
     </ul>
-    <p>Tap <strong>Done</strong> to apply the style. All existing notes and any future notes use the new style.</p>
 
     <h3>Clearing all notes</h3>
-    <p>Tap <strong>⋯ menu → 🗑 Clear all notes</strong>. After confirming, all annotations for the current session are removed permanently.</p>
+    <p>Tap <strong>⋯ → Clear all notes</strong> and confirm. This removes the text notes for the current session.</p>
 
-    <h3>Undo and Redo</h3>
-    <p>The viewer header contains <strong>↩ Undo</strong> and <strong>↪ Redo</strong> buttons. Every annotation change &mdash; adding, deleting, editing, moving, pasting, aligning, or clearing notes &mdash; can be undone up to <strong>20 steps</strong>. After undoing, the Redo button becomes available to step forward again.</p>
-    <p>Keyboard shortcuts: <strong>Ctrl+Z</strong> (or <strong>Cmd+Z</strong> on Mac) to undo; <strong>Ctrl+Shift+Z</strong> or <strong>Ctrl+Y</strong> to redo. The buttons are grayed out when there is no history.</p>
-    <div class="callout note">
-      <div class="callout-title">Note</div>
-      <p>The undo history is per-session in memory only &mdash; it clears when you leave the viewer. It does not persist across browser sessions.</p>
-    </div>
-  </section>
+    <h3>Undo and redo</h3>
+    <p>Undo and redo cover adding, editing, moving, pasting, aligning, clearing notes, and ink strokes, up to 20 steps. The history lives only while the viewer is open.</p>
 
-  <!-- ═══════════════ 9. LASSO MODE ═══════════════ -->
-  <section id="lasso">
-    <div class="section-number">Section 9</div>
-    <h2>Lasso Selection Mode</h2>
-    <p>Lasso mode lets you select multiple notes at once to move, align, copy, or delete them as a group.</p>
-
-    <h3>Entering lasso mode</h3>
+    <h3>Lasso selection</h3>
+    <p>Lasso mode lets you move, align, copy, or delete several notes at once.</p>
     <div class="callout note">
       <div class="callout-title">Gesture</div>
-      <p><strong>Two-finger double-tap</strong> anywhere on the page. Tap once (with two fingers) — pause for less than half a second — then tap again. The page background shifts slightly and the blue selection toolbar appears at the bottom.</p>
+      <p>Two-finger double-tap the page. The background shifts and a toolbar appears. Tap Done, or two-finger double-tap again, to leave lasso mode.</p>
     </div>
-    <p>To exit lasso mode at any time, tap the <strong>Done</strong> button in the toolbar, or perform the two-finger double-tap again.</p>
-    <div class="callout tip">
-      <div class="callout-title">Tip — First-time hint</div>
-      <p>The first time you open the viewer, a brief toast appears after a few seconds as a reminder about the two-finger double-tap gesture.</p>
-    </div>
-
-    <h3>Selecting notes</h3>
-    <p><strong>Draw a box</strong> by pressing and dragging on empty page area. Any notes whose center falls inside the box are selected and highlighted with a blue glow.</p>
-    <p><strong>Tap individual notes</strong> to add them to the selection one at a time.</p>
-    <p>The toolbar shows the count: e.g. <em>3 notes selected</em>.</p>
-
-    <h3>Lasso toolbar actions</h3>
+    <p>Drag a box around notes, or tap notes one at a time. Then use the toolbar:</p>
     <table class="feature-table">
       <thead><tr><th>Button</th><th>What it does</th></tr></thead>
       <tbody>
-        <tr><td>← Align</td><td>Aligns all selected notes to the left edge of the leftmost note. Requires at least 2 notes selected.</td></tr>
-        <tr><td>📋 Copy</td><td>Copies all selected notes (text and position). A <strong>Paste</strong> button then appears in the toolbar.</td></tr>
-        <tr><td>📋 Paste</td><td>Duplicates the copied notes, placed slightly below and to the right of the originals. Press Paste again to place another set further along. Drag them to the final position.</td></tr>
-        <tr><td>🗑 Delete</td><td>Deletes all selected notes after confirmation.</td></tr>
-        <tr><td>Done</td><td>Exits lasso mode.</td></tr>
+        <tr><td>← Align</td><td>Lines selected notes up with the leftmost note. Needs at least two notes.</td></tr>
+        <tr><td>📋 Copy</td><td>Copies the selected notes. Paste then appears.</td></tr>
+        <tr><td>📋 Paste</td><td>Places a copy slightly down and to the right. Drag the copies into place.</td></tr>
+        <tr><td>🗑 Delete</td><td>Deletes the selected notes after you confirm.</td></tr>
+        <tr><td>Done</td><td>Leaves lasso mode.</td></tr>
       </tbody>
     </table>
-
-    <h3>Group drag</h3>
-    <p>With notes selected, press and hold any selected note until the drag starts, then drag all selected notes together to a new position. Release to drop. Positions are saved automatically.</p>
-
-    <div class="callout warn">
-      <div class="callout-title">Note on swipe</div>
-      <p>Horizontal swiping between songs is disabled while in lasso mode. Exit lasso mode first, then swipe to a different song.</p>
-    </div>
+    <p>With notes selected, press and hold one of them to drag the whole group. Horizontal song swipes pause while lasso mode is on.</p>
   </section>
 
-  <!-- ═══════════════ 10. SHARING NOTES ═══════════════ -->
-  <section id="sharing">
-    <div class="section-number">Section 10</div>
-    <h2>Sharing Notes with Your Band</h2>
-    <p>Any band member can share their annotations for the currently visible song with the whole group. Other members can then view and import those notes into their own session.</p>
-
-    <h3>Sharing your notes</h3>
-    <ol class="step-list">
-      <li>Open a setlist and navigate to the song you want to share.</li>
-      <li>Tap <strong>⋯ menu → 👥 Share notes</strong>.</li>
-      <li>Confirm the share. Your notes for that song are uploaded to the group.</li>
-    </ol>
-    <p>Each song can hold one set of shared notes from any one member at a time. Sharing again overwrites the previous share.</p>
-
-    <h3>Viewing and importing shared notes</h3>
-    <p>When shared notes from a bandmate are available, a <strong>purple 👥 Shared chip</strong> appears in the viewer header. Tap it to open the Shared Notes panel which shows all shared annotations grouped by song, including the sharer's name and date.</p>
-    <p>Tap <strong>Import into my notes</strong> to merge all shared notes into your own session. Imported notes get new IDs so there is no conflict with your existing notes. The chip disappears after importing.</p>
-
-    <div class="callout note">
-      <div class="callout-title">Note — Own notes excluded</div>
-      <p>You will never see your own previously shared notes in the Shared panel — only notes shared by other members.</p>
-    </div>
-  </section>
-
-  <!-- ═══════════════ 11. PRINT & EXPORT ═══════════════ -->
-  <section id="print">
+  <section id="metronome">
     <div class="section-number">Section 11</div>
-    <h2>Print &amp; Export</h2>
-    <p>Both options are in <strong>⋯ menu</strong> in the viewer header. Annotations are always baked into the output.</p>
-
-    <h3>Print (all pages)</h3>
-    <p>Tap <strong>⋯ → 🖨️ Print</strong>. BandNotes composites every page with its annotations and sends the result to the system print dialog. Each page is on its own sheet with automatic page breaks.</p>
-
-    <h3>Save as PDF</h3>
-    <p>Tap <strong>⋯ → 📄 Print to PDF</strong>.</p>
-    <ul>
-      <li><strong>On iPad/iPhone (iOS Safari):</strong> A new tab opens with the compiled PDF. Tap the <strong>Share ⎋</strong> button → <em>Save to Files</em> or <em>AirDrop</em> to save it.</li>
-      <li><strong>On desktop Chrome/Edge:</strong> The PDF downloads to your default Downloads folder, or directly to a custom folder if one is set (see <a href="#backups">Backups &amp; Storage</a>).</li>
-    </ul>
-
-    <div class="callout tip">
-      <div class="callout-title">Tip — Filename</div>
-      <p>The exported PDF is automatically named after the setlist/song (special characters replaced with underscores). For example, <code>Sunday Service Vol 3.pdf</code>.</p>
-    </div>
-  </section>
-
-  <!-- ═══════════════ 12. STATS ═══════════════ -->
-  <section id="stats">
-    <div class="section-number">Section 12</div>
-    <h2>Setlist Statistics</h2>
-    <p>The <strong>🎤 Played</strong> button in the group screen header is visible to every member of the group. Tapping it opens a full history of every setlist and song to help you track what you've performed.</p>
-
-    <h3>By Setlist view (default)</h3>
-    <p>Each setlist is shown with its date, a 🎤 tag if it was performed, and a 📦 tag if it has been archived. The songs in that setlist are listed beneath it in order.</p>
-
-    <h3>By Song view</h3>
-    <p>Tap <strong>By Song</strong> toggle. All songs are sorted A–Z. Under each song is every setlist that included it, with a play count badge (e.g. <em>4×</em>) and the date of each performance.</p>
-
-    <h3>Song play history modal</h3>
-    <p>In the Song Library, songs that have been performed show a 🎤 button. Tapping it opens a detailed modal listing every setlist the song has appeared in with the date and setlist name.</p>
-  </section>
-
-  <!-- ═══════════════ 13. OFFLINE MODE ═══════════════ -->
-  <section id="offline">
-    <div class="section-number">Section 13</div>
-    <h2>Offline Mode</h2>
-    <p>BandNotes is designed to work at a gig even with no WiFi. Here is exactly what happens in each scenario:</p>
-
-    <table class="feature-table">
-      <thead><tr><th>Scenario</th><th>Behavior</th></tr></thead>
-      <tbody>
-        <tr><td>Setlist opened before (with WiFi)</td><td>All PDFs and setlist metadata are cached locally. The setlist opens from cache with full functionality — your notes are saved and load normally.</td></tr>
-        <tr><td>First time opening a setlist, no WiFi</td><td>BandNotes tries to load from IndexedDB. Shows an error if no cache exists and explains that you need to open it once while online.</td></tr>
-        <tr><td>Group setlist screen, no WiFi</td><td>The setlist list is shown from local cache (last known state). Backed-up setlists show "💾" in the metadata.</td></tr>
-        <tr><td>Adding annotations offline</td><td>Notes save to localStorage immediately. They sync to Firestore automatically when connectivity is restored.</td></tr>
-        <tr><td>Sharing / importing notes offline</td><td>Cloud share will fail silently with an error hint. Local notes are unaffected.</td></tr>
-      </tbody>
-    </table>
-
-    <div class="callout tip">
-      <div class="callout-title">Best practice before a gig</div>
-      <p>While on WiFi before any performance, open every setlist you plan to use. This ensures all PDFs are cached and available if you lose connectivity at the venue.</p>
-    </div>
-
-    <h3>Offline indicator</h3>
-    <p>A yellow <strong>📶 No WiFi</strong> banner appears at the top of the screen when BandNotes detects no internet connection. It dismisses automatically when connectivity returns.</p>
-
-    <h3>Service Worker</h3>
-    <p>BandNotes registers a Service Worker (sw.js) which caches the app shell. This means the app itself loads instantly even without network access, as long as it has been opened at least once.</p>
-  </section>
-
-  <!-- ═══════════════ 14. BACKUPS & STORAGE ═══════════════ -->
-  <section id="backups">
-    <div class="section-number">Section 14</div>
-    <h2>Backups &amp; Storage</h2>
-
-    <h3>Local backup indicator (💾)</h3>
-    <p>When a setlist's PDFs have been fully downloaded and cached, the setlist row shows a <strong>💾</strong> badge in its metadata. This confirms the setlist is available offline.</p>
-
-    <h3>Stale backup notification</h3>
-    <p>If a locally cached setlist has not been opened for <strong>30 days</strong>, BandNotes shows a <em>Stale Backups</em> dialog when you open the group. You have three options:</p>
-    <table class="feature-table">
-      <thead><tr><th>Option</th><th>What it does</th></tr></thead>
-      <tbody>
-        <tr><td>Keep All</td><td>Marks the backups as "keep permanently" — they will never be flagged as stale again.</td></tr>
-        <tr><td>Remind in 30 days</td><td>Snoozes the dialog for another 30 days.</td></tr>
-        <tr><td>Delete Old Backups</td><td>Removes the stale PDF data from device storage, freeing space. The setlists themselves are still in the cloud.</td></tr>
-      </tbody>
-    </table>
-
-    <h3>Cloud sync (Firestore)</h3>
-    <p>Your annotations are automatically backed up to Firestore whenever you save changes. If you get a new device or clear browser data, your notes are restored the next time you open a song from the library.</p>
-
-    <h3>Default download folder (desktop Chrome/Edge)</h3>
-    <p>On desktop Chrome or Edge, you can choose a default folder where all exported PDFs are saved automatically. Tap <strong>📁 Default Folder</strong> in the admin section of the group screen (only visible when the File System Access API is supported).</p>
-    <ul>
-      <li>Tap <strong>Choose Folder…</strong> to pick a folder. Chrome will ask for permission once.</li>
-      <li>All future PDF exports go straight to that folder without a save dialog.</li>
-      <li>Tap <strong>Clear Folder</strong> to revert to browser default Downloads.</li>
-    </ul>
-    <p>This feature is not available on iOS/iPad — PDFs open in a new tab for sharing from there.</p>
-
-  </section>
-
-  <!-- ═══════════════ 15. TIPS ═══════════════ -->
-  <section id="tips">
-    <div class="section-number">Section 15</div>
-    <h2>Tips &amp; Troubleshooting</h2>
-
-    <h3>Add to Home Screen (recommended)</h3>
-    <p>For the best experience on iPad:</p>
-    <ol class="step-list">
-      <li>Open BandNotes in <strong>Safari</strong> (other browsers don't support this).</li>
-      <li>Tap the <strong>Share button</strong> <span style="font-size:18px">⎋</span> at the bottom of the screen.</li>
-      <li>Scroll down and tap <strong>"Add to Home Screen"</strong>.</li>
-      <li>Tap <strong>Add</strong>. A BandNotes icon will appear on your Home Screen.</li>
-      <li>Open BandNotes from the Home Screen — it now runs full-screen with no browser UI.</li>
-    </ol>
-
-    <h3>Fullscreen on Android tablets</h3>
-    <p>Tap the <strong>⛶</strong> button in the top-right corner of the start screen. On Android Chrome the browser enters full-screen mode natively.</p>
-
-    <h3>Multiple devices / bandmates</h3>
-    <p>Each device connects with an anonymous account. Your invite code identifies the group, not the device. All band members with the code can access the same setlists while keeping entirely separate annotations.</p>
-
-    <h3>My notes disappeared</h3>
-    <p>Notes are saved to both localStorage and Firestore. If localStorage was cleared (e.g. by a browser update), they should restore from Firestore the next time you open the song while online. If Firestore is unreachable, notes load from localStorage only.</p>
-
-    <h3>Setlist won't load offline</h3>
-    <p>Open the setlist once while connected to WiFi. BandNotes will then cache all the PDFs for offline use. Make sure to do this before your rehearsal or gig if you expect limited connectivity.</p>
-
-    <h3>Annotations appear in the wrong place after orientation change</h3>
-    <p>Annotations are stored as percentages of page width/height, so they automatically reposition correctly when you rotate. If the page itself looks offset, try scrolling up/down or rotating back — BandNotes snaps the view back into alignment automatically.</p>
-
-    <h3>The PDF looks blurry</h3>
-    <p>BandNotes renders PDFs at full Retina (2× or 3×) resolution on high-DPI displays. If a PDF looks blurry, it is likely because the source PDF has low-resolution scanned images. Use a vector PDF (exported from Sibelius, Finale, Dorico, etc.) for the sharpest results.</p>
-
-    <h3>The keyboard covers the note input on iOS</h3>
-    <p>BandNotes automatically scrolls the note input into view after the keyboard appears (~350ms delay). If the keyboard still covers the input, try scrolling up slightly on the page after the keyboard opens.</p>
-
-    <h3>Upload failed / timed out</h3>
-    <p>PDF upload has a 60-second timeout per file. If uploads consistently fail, check your internet connection speed and try compressing the PDF (use Adobe Acrobat, Smallpdf.com, or Preview on Mac).</p>
-
-    <h3>I lost my group (cleared browser data)</h3>
-    <p>If you are the admin: open Band Groups — BandNotes will auto-recover groups you own from the cloud. Alternatively tap <strong>Join Group</strong> and enter your original invite code.</p>
-    <p>If you are a member: tap <strong>Join Group</strong> and ask your admin for the invite code again.</p>
-  </section>
-
-  <hr>
-
-  <!-- ═══════════════ 16. ARRANGING SONGS ═══════════════ -->
-  <section id="arrange">
-    <div class="section-number">Section 16</div>
-    <h2>Arranging Songs <span class="badge badge-admin">Admin</span></h2>
-    <p>The Arrangement editor lets you slice a song's PDF into named sections — Intro, Verse, Chorus, Bridge, etc. — and then define a custom playing order to produce a brand-new arranged PDF that the whole band sees when they open that song.</p>
-
-    <div class="callout warn">
-      <div class="callout-title">Admin only</div>
-      <p>The ✂️ Arrange button is only visible to the group admin. Members see the final arranged PDF but cannot access the editor.</p>
-    </div>
-
-    <h3>Opening the editor</h3>
-    <ol class="step-list">
-      <li>Open the <strong>Song Library</strong>.</li>
-      <li>Tap the <strong>✂️</strong> button on the song row you want to arrange.</li>
-      <li>The Arrangement editor opens with two tabs: <strong>Slice</strong> and <strong>Arrange</strong>.</li>
-    </ol>
-
-    <h3>Step 1 — Slice tab</h3>
-    <p>The Slice tab shows all the pages of the song as thumbnails. Your job here is to draw cut lines that divide the PDF into sections.</p>
-    <ul>
-      <li><strong>Tap anywhere on a page</strong> to place a cut line at that vertical position. A horizontal line with a ▼ arrow and a name field appears at the cut.</li>
-      <li>The <strong>▼ arrow</strong> means the name labels the section <em>below</em> that line — so "Chorus" placed at the top of the chorus music labels everything from that line down to the next cut.</li>
-      <li>The name field is <strong>automatically selected</strong> when you add a cut — just start typing the section name immediately.</li>
-      <li>The very first section (from the top of page 1 to the first cut) is always labelled <strong>Start</strong> and cannot be removed.</li>
-      <li>Tap <strong>✕</strong> on any cut line to remove it.</li>
-    </ul>
-
-    <div class="callout tip">
-      <div class="callout-title">Tip — Name before you move</div>
-      <p>Give each section a clear name in the Slice tab before switching to the Arrange tab. Good names (e.g. "Verse 1", "Chorus", "Solo", "Outro") make it much easier to drag them into the right order.</p>
-    </div>
-
-    <h3>Step 2 — Arrange tab</h3>
-    <p>The Arrange tab shows your named sections as cards. The default order mirrors the original page order. Customise the arrangement using the controls on each card:</p>
+    <h2>Metronome</h2>
+    <p>The metronome is the click track in the viewer header. Use it in rehearsal or as a silent flash on stage.</p>
+    <img class="shot" src="manual-img/metronome.png" alt="Metronome popover">
+    <p class="shot-caption">Metronome. Set the tempo, tap along, choose a sound, and pick quarter or eighth notes.</p>
     <table class="feature-table">
       <thead><tr><th>Control</th><th>What it does</th></tr></thead>
       <tbody>
-        <tr><td>Drag handle (☰)</td><td>Press and drag to reorder the section within the arrangement.</td></tr>
-        <tr><td>↑ / ↓ buttons</td><td>Move the section one step up or down. Useful on small screens or when a precise drag is tricky.</td></tr>
-        <tr><td>＋ Duplicate</td><td>Inserts a copy of the section at the next position. Use this to repeat a chorus, a vamp, or any recurring passage without uploading a new PDF.</td></tr>
-        <tr><td>✕ Remove</td><td>Removes the section from the arrangement entirely. The original page content is not deleted — you can re-add it from the Slice tab.</td></tr>
+        <tr><td>− / +</td><td>Changes BPM by 1. Hold to repeat.</td></tr>
+        <tr><td>Number</td><td>Tap and type a tempo.</td></tr>
+        <tr><td>Tap</td><td>Tap in time with the song. After two taps BandNotes averages the last few taps.</td></tr>
+        <tr><td>▶ Start / ■ Stop</td><td>Runs or stops the click. The header flashes on each beat.</td></tr>
+        <tr><td>Sound</td><td>Off, Click, Beep, or Wood. Saved on this device.</td></tr>
+        <tr><td>Subdivision</td><td>♩ 1/4 or ♪ 1/8. Saved on this device.</td></tr>
       </tbody>
     </table>
-    <p>A <strong>live preview panel</strong> below the section list shows thumbnail crops of the arrangement in order so you can verify the result before saving.</p>
-
-    <h3>Saving the arrangement</h3>
-    <ol class="step-list">
-      <li>When the arrangement looks correct in the preview, tap <strong>Save Arrangement</strong>.</li>
-      <li>BandNotes crops each section from the original PDF and assembles them into a new PDF in the defined order.</li>
-      <li>The new PDF is uploaded to cloud storage and the song is updated. All members immediately see the arranged version when they open the song.</li>
-      <li>The <strong>original PDF is preserved</strong> in the background. If you open the ✂️ editor again later, it always loads the original uncut PDF so you can re-slice and re-arrange from scratch.</li>
-    </ol>
-
-    <div class="callout note">
-      <div class="callout-title">Note — Returning to the editor</div>
-      <p>Opening the ✂️ editor on a song that already has an arrangement will reload all previous cuts and the existing arrangement so you can refine rather than start over.</p>
-    </div>
+    <p>BPM is saved per song for the group. When you swipe to a song that already has a tempo, the metronome follows it. If you land on a song with no saved BPM while the click is running, the metronome stops and the button reads Set BPM. Leaving the viewer also stops the click.</p>
   </section>
 
-  <!-- ═══════════════ 17. REPLACING A SONG'S PDF ═══════════════ -->
-  <section id="replace-pdf">
-    <div class="section-number">Section 17</div>
-    <h2>Replacing a Song's PDF <span class="badge badge-admin">Admin</span></h2>
-    <p>If you receive a corrected or updated version of a sheet music file, use the <strong>🔄 Replace PDF</strong> button rather than deleting and re-uploading. Replace uploads the new file to exactly the same storage path, so every piece of existing data attached to the song is preserved.</p>
+  <section id="keys">
+    <div class="section-number">Section 12</div>
+    <h2>Keys, Capo &amp; Chart Find</h2>
 
-    <h3>What is preserved</h3>
-    <table class="feature-table">
-      <thead><tr><th>Data</th><th>Preserved?</th></tr></thead>
-      <tbody>
-        <tr><td>All members' annotations</td><td>✅ Fully intact</td></tr>
-        <tr><td>BPM / tempo setting</td><td>✅ Fully intact</td></tr>
-        <tr><td>Play history &amp; gig count</td><td>✅ Fully intact</td></tr>
-        <tr><td>Song name</td><td>✅ Fully intact</td></tr>
-        <tr><td>Existing arrangement (if any)</td><td>⚠️ Cleared — see note below</td></tr>
-      </tbody>
-    </table>
+    <h3>Performance keys</h3>
+    <p>A setlist can play a song in a key other than the printed chart. BandNotes rewrites the chord names on the page for that service. The library file stays as it was unless someone checks Make default.</p>
+    <p>Keys available in the setlist builder are Original plus C, C#, D, Eb, E, F, F#, G, Ab, A, Bb, and B.</p>
 
-    <div class="callout warn">
-      <div class="callout-title">Arrangements are cleared on replace</div>
-      <p>Because the new PDF may have different pages or different page sizes, any saved arrangement is automatically cleared when you replace the PDF. After replacing, re-open the ✂️ Arrange editor to create a fresh arrangement for the new file.</p>
-    </div>
-
-    <h3>How to replace a PDF</h3>
+    <h3>Capo</h3>
+    <p>Capo changes chord shapes on this device only. If the song is in D and you set capo 2, the chart shows C shapes. Everyone else still sees the song key. A small Capo badge appears on the chart while a fret is set.</p>
+    <img class="shot" src="manual-img/capo.png" alt="Capo fret chooser">
+    <p class="shot-caption">Capo. Choose Off or frets 1 through 7. The choice stays on this device.</p>
     <ol class="step-list">
-      <li>Open the <strong>Song Library</strong>.</li>
-      <li>Tap the <strong>🔄</strong> button on the song row.</li>
-      <li>Tap <strong>Choose File</strong> and select the new PDF from your device.</li>
-      <li>Tap <strong>Replace</strong>. A progress bar shows the upload.</li>
-      <li>Once complete, the cached copy on each device is refreshed automatically the next time members open the song.</li>
+      <li>In the viewer, tap <strong>⋯ → Capo</strong>.</li>
+      <li>Tap a fret, or Off.</li>
+      <li>Tap <strong>Done</strong>.</li>
     </ol>
 
-    <div class="callout tip">
-      <div class="callout-title">Tip — When to use Delete vs Replace</div>
-      <p>Use <strong>Replace</strong> when you have a newer or corrected version of the same song and want to keep all existing data. Use <strong>Delete</strong> only if you are removing a song entirely from the group library.</p>
-    </div>
+    <h3>Chart find</h3>
+    <p>When you open a song from a text search, BandNotes highlights the matching words on the chart in yellow. That is chart find. It helps you land on the verse or line you searched for. Meaning search opens the song without that lyric highlight, because the match is about theme rather than an exact phrase.</p>
   </section>
 
-  <hr>
-
-  <!-- ═══════════════ 18. CHORD HELPER ═══════════════ -->
   <section id="chord-helper">
-    <div class="section-number">Section 18</div>
+    <div class="section-number">Section 13</div>
     <h2>Chord Helper</h2>
-    <p>The Chord Helper is a slide-in side panel available in the viewer. It lets you look up any chord, hear what individual notes and the full chord sound like, record a quick voice memo, and pin note or memo buttons directly onto your sheet music so they are always one tap away during a performance.</p>
+    <p>Chord Helper is the side panel in the viewer. Use it to hear a chord, check a single note, record a short cue, and pin those sounds onto the chart.</p>
+    <img class="shot" src="manual-img/chord-helper.png" alt="Chord Helper panel">
+    <p class="shot-caption">Chord Helper. Pick a chord, hear each note, play the chord or an arpeggio, and record a voice memo.</p>
 
     <h3>Opening the panel</h3>
-    <p>Tap the <strong>🎵</strong> floating button in the bottom-right corner of the viewer. The Chord Helper panel slides in from the right and a translucent overlay dims the sheet music behind it. Tap the <strong>&times;</strong> button at the top of the panel, or tap anywhere on the overlay, to close it.</p>
+    <p>Tap the <strong>🎵</strong> button in the bottom-right corner of the viewer. Tap <strong>×</strong> or the dimmed chart to close it.</p>
 
-    <h3>Selecting a chord</h3>
-    <p>The <strong>Chord</strong> dropdown at the top of the panel lists all 84 chords: every chromatic root (C, C#/D♭, D … B) in seven qualities.</p>
+    <h3>Choosing a chord</h3>
+    <p>The Chord field accepts a chord name. BandNotes supports major, minor, dominant 7, minor 7, major 7, sus4, and diminished. The last chord you used is remembered for that song.</p>
     <table class="feature-table">
-      <thead><tr><th>Quality</th><th>Example</th><th>Intervals played</th></tr></thead>
+      <thead><tr><th>Quality</th><th>Example</th><th>Notes played</th></tr></thead>
       <tbody>
-        <tr><td>Major</td><td>C</td><td>Root, Maj 3rd, 5th</td></tr>
-        <tr><td>Minor</td><td>Cm</td><td>Root, Min 3rd, 5th</td></tr>
-        <tr><td>Dominant 7</td><td>C7</td><td>Root, Maj 3rd, 5th, Min 7th</td></tr>
-        <tr><td>Minor 7</td><td>Cm7</td><td>Root, Min 3rd, 5th, Min 7th</td></tr>
-        <tr><td>Major 7</td><td>Cmaj7</td><td>Root, Maj 3rd, 5th, Maj 7th</td></tr>
-        <tr><td>Sus4</td><td>Csus4</td><td>Root, 4th (Sus), 5th</td></tr>
-        <tr><td>Diminished</td><td>Cdim</td><td>Root, Min 3rd, Dim 5th</td></tr>
+        <tr><td>Major</td><td>C</td><td>Root, major 3rd, 5th</td></tr>
+        <tr><td>Minor</td><td>Cm</td><td>Root, minor 3rd, 5th</td></tr>
+        <tr><td>Dominant 7</td><td>C7</td><td>Root, major 3rd, 5th, minor 7th</td></tr>
+        <tr><td>Minor 7</td><td>Cm7</td><td>Root, minor 3rd, 5th, minor 7th</td></tr>
+        <tr><td>Major 7</td><td>Cmaj7</td><td>Root, major 3rd, 5th, major 7th</td></tr>
+        <tr><td>Sus4</td><td>Csus4</td><td>Root, 4th, 5th</td></tr>
+        <tr><td>Diminished</td><td>Cdim</td><td>Root, minor 3rd, diminished 5th</td></tr>
       </tbody>
     </table>
-    <p>The selected chord is <strong>saved per song</strong>. When you swipe to a different song, BandNotes automatically restores whatever chord was last selected for that song.</p>
 
-    <h3>Octave control</h3>
-    <p>Three buttons set the playback register:</p>
+    <h3>Octave, notes, chord, and arpeggio</h3>
     <ul>
-      <li><strong>− (Low)</strong> — one octave below middle C</li>
-      <li><strong>Mid</strong> — default; middle C register (C4)</li>
-      <li><strong>+ (High)</strong> — one octave above middle C</li>
+      <li><strong>− / Mid / +</strong> sets the playback octave.</li>
+      <li>Each note button plays one pitch, including the 5th below the root.</li>
+      <li><strong>Play Chord</strong> sounds the notes together.</li>
+      <li><strong>Play Arpeggio</strong> walks up and back down, lighting each button as it plays. Tap Stop Arpeggio to halt it. It stops on its own after five cycles.</li>
     </ul>
-    <p>The active octave is highlighted. Changing octave takes effect immediately for all subsequent playback.</p>
-
-    <h3>Note buttons</h3>
-    <p>Below the octave selector, a row of buttons shows every note in the selected chord plus a <strong>5th below</strong> the root (useful for bass runs). Each button shows:</p>
-    <ul>
-      <li>The note name (e.g. <em>G#/A♭</em>)</li>
-      <li>Its interval label (e.g. <em>Min 3rd</em>, <em>5th below</em>)</li>
-    </ul>
-    <p><strong>Tap a note button</strong> to play that single pitch at the chosen octave. The button glows briefly while the note sounds.</p>
-
-    <h3>Play Chord</h3>
-    <p>Tap <strong>▶ Play Chord</strong> to play all notes of the selected chord simultaneously as a block chord. The button label changes to <em>♪ Playing…</em> while the sound rings out.</p>
-
-    <h3>Play Arpeggio</h3>
-    <p>Tap <strong>▶ Play Arpeggio</strong> to step through the chord notes one at a time — up from the 5th below through the chord, then back down — at one note per second. The sequence repeats up to five times. Each note button lights up as it plays so you can follow along.</p>
-    <ul>
-      <li>Tap <strong>■ Stop Arpeggio</strong> at any time to halt playback immediately.</li>
-      <li>The arpeggio stops automatically after five complete cycles.</li>
-    </ul>
-
-    <div class="callout tip">
-      <div class="callout-title">Tip — Ear training</div>
-      <p>Use the arpeggio feature before a song starts to hear the key and feel of the opening chord. Switch octaves to find the register that matches your instrument.</p>
-    </div>
 
     <h3>Voice memo</h3>
-    <p>The Chord Helper includes a one-tap voice recorder for capturing quick verbal reminders — a spoken chord name, a count-in, a cue for another player, or anything else you want to hear at a glance during a performance.</p>
-    <table class="feature-table">
-      <thead><tr><th>Button</th><th>What it does</th></tr></thead>
-      <tbody>
-        <tr><td>⏺ Record</td><td>Starts recording from the device microphone. Tap again to stop. The recording replaces any previous memo for this song.</td></tr>
-        <tr><td>▶ Play back</td><td>Plays the recorded memo through the speaker. Enabled only once a recording exists.</td></tr>
-        <tr><td>📌 Place Memo Button</td><td>Enters placement mode so you can pin the voice memo as a tappable button on the sheet music (see <em>Cheat Notes</em> below). Enabled only once a recording exists.</td></tr>
-      </tbody>
-    </table>
+    <p>Record a short spoken cue for this song: a count-in, a chord name, or a reminder. Tap Record to start and again to stop. Play back plays the memo. The first recording asks for microphone permission.</p>
 
-    <div class="callout note">
-      <div class="callout-title">Note — Microphone permission</div>
-      <p>The first time you tap Record, the browser will ask for microphone access. Tap <strong>Allow</strong>. On iOS with privacy restrictions (e.g. DuckDuckGo browser), the recorder may not be available — use Safari instead.</p>
-    </div>
-
-    <h3>Placing individual notes on the sheet (Cheat Notes)</h3>
-    <p>Every note button in the chord panel has a <strong>📌 pin icon</strong> in its corner. Tapping it enters <strong>placement mode</strong>:</p>
-    <ol class="step-list">
-      <li>The chord panel closes and a translucent overlay appears over the sheet music with the prompt <em>Tap where to place [note name]</em>.</li>
-      <li>Tap anywhere on the page. A small labelled button appears at that position.</li>
-      <li>Tap the button during a performance to hear the note play. The button glows while the note sounds.</li>
-      <li>Press <strong>Escape</strong> (or navigate away) to cancel placement without adding a note.</li>
-    </ol>
-    <p>The same placement flow applies to the voice memo when you tap <strong>📌 Place Memo Button</strong>. The placed button plays back the recording when tapped.</p>
-
-    <h3>Working with Cheat Notes</h3>
-    <p>Once placed, Cheat Note buttons live on the sheet music across sessions — they are saved in device storage and reload automatically whenever you open that song.</p>
-    <table class="feature-table">
-      <thead><tr><th>Action</th><th>How</th></tr></thead>
-      <tbody>
-        <tr><td>Play note / memo</td><td>Tap the button. It glows while sounding.</td></tr>
-        <tr><td>Move the button</td><td>Press and drag to any position on the page. Release to drop. The new position is saved immediately.</td></tr>
-        <tr><td>Delete the button</td><td>Tap the small <strong>&times;</strong> in the top-right corner of the button and confirm.</td></tr>
-      </tbody>
-    </table>
-
-    <div class="callout tip">
-      <div class="callout-title">Tip — Performance use</div>
-      <p>Place a Cheat Note on the first bar of a tricky chord change so you can tap it right before you need to play it. Place a voice memo button at the top of the page to hear your pre-recorded count-in before the song starts.</p>
-    </div>
-
+    <h3>Cheat notes on the chart</h3>
+    <p>Each note button has a pin. Tap the pin, then tap the chart where the button should sit. During the song, tap that button to hear the note. Place Memo Button does the same for the recording. Drag a cheat-note button to move it. Tap its × to delete it.</p>
     <div class="callout warn">
-      <div class="callout-title">Cheat Notes are device-local</div>
-      <p>Cheat Notes are stored in your browser's local storage and are not shared with other band members or backed up to the cloud. If you clear browser data or switch devices, they will be lost. Use the voice memo for important cues you want to preserve.</p>
+      <div class="callout-title">Cheat notes stay on this device</div>
+      <p>Pinned chord buttons and memos live in this browser. They are not shared with the band and they are not backed up to the cloud.</p>
     </div>
+  </section>
+
+  <section id="sharing">
+    <div class="section-number">Section 14</div>
+    <h2>Sharing Notes</h2>
+    <p>Any member can share their notes for the current song. Bandmates can look at those notes and copy them into their own chart.</p>
+    <ol class="step-list">
+      <li>Open the song in the viewer.</li>
+      <li>Tap <strong>⋯ → Share notes</strong> and confirm.</li>
+      <li>Other members see a purple <strong>👥 Shared</strong> chip. They tap it, review the notes, and tap <strong>Import to my notes</strong>.</li>
+    </ol>
+    <p>A song holds one shared set at a time. Sharing again replaces the previous share. You never see your own share in the Shared panel.</p>
+  </section>
+
+  <section id="print">
+    <div class="section-number">Section 15</div>
+    <h2>Print &amp; Export</h2>
+    <p>Tap <strong>⋯ → Print to PDF</strong> to save the current song or set with your notes drawn on the pages.</p>
+    <ul>
+      <li><strong>iPad or iPhone:</strong> the PDF opens in a new tab. Use Share → Save to Files or AirDrop.</li>
+      <li><strong>Desktop Chrome or Edge:</strong> the file downloads, or goes straight to the folder you chose with 📁.</li>
+    </ul>
+    <p>The file is named after the setlist or song.</p>
+  </section>
+
+  <section id="stats">
+    <div class="section-number">Section 16</div>
+    <h2>Played Songs</h2>
+    <p>Played Songs is the group’s service history. Everyone can open it from the group page or the Song Library. Use it to see what was sung, who led, and how often a song comes up.</p>
+    <img class="shot" src="manual-img/played-songs.png" alt="Played Songs by song">
+    <p class="shot-caption">Played Songs, grouped by song. Each line shows the setlist and the singer.</p>
+    <p>The sort button cycles through three views:</p>
+    <ul>
+      <li><strong>By Song</strong> — songs A–Z, with every setlist that included them.</li>
+      <li><strong>By Singer</strong> — each singer’s songs, plus an Unassigned group.</li>
+      <li><strong>By Setlist</strong> — each set in date order, with its songs.</li>
+    </ul>
+    <img class="shot" src="manual-img/played-by-singer.png" alt="Played Songs by singer">
+    <p class="shot-caption">By Singer. The count on the right is how many times that singer led a song.</p>
+    <p>A 🎤 mark means the set was performed. A 📦 mark means it is archived. In the library, tap a song’s play count or <strong>··· → Play history</strong> to see that one song’s services.</p>
+  </section>
+
+  <section id="arrange">
+    <div class="section-number">Section 17</div>
+    <h2>Arranging Songs <span class="badge badge-leader">Leader</span></h2>
+    <p>Arrange lets you cut a chart into named sections and play them in a new order. The whole band then sees the arranged PDF. Members cannot open the editor.</p>
+    <img class="shot" src="manual-img/arrange-slice.png" alt="Arrange Slice tab">
+    <p class="shot-caption">Slice. Tap the page to mark where a section starts, then name it.</p>
+
+    <h3>Opening the editor</h3>
+    <ol class="step-list">
+      <li>Open the Song Library.</li>
+      <li>Tap <strong>··· → ✂️ Arrange sections</strong>.</li>
+      <li>Use <strong>1 · Slice</strong>, then <strong>2 · Arrange</strong>.</li>
+    </ol>
+
+    <h3>Slice</h3>
+    <ul>
+      <li>Tap the page to place a cut. The name labels the music below that line.</li>
+      <li>The first section starts at the top of the chart.</li>
+      <li>Tap ✕ on a cut to remove it.</li>
+    </ul>
+
+    <h3>Arrange</h3>
+    <img class="shot" src="manual-img/arrange-order.png" alt="Arrange order and preview">
+    <p class="shot-caption">Arrange. Drag or use arrows to reorder, duplicate a chorus, remove a section, and check the preview.</p>
+    <table class="feature-table">
+      <thead><tr><th>Control</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td>Drag handle</td><td>Reorders the section.</td></tr>
+        <tr><td>↑ / ↓</td><td>Moves the section one step.</td></tr>
+        <tr><td>＋</td><td>Duplicates the section, for a repeated chorus or vamp.</td></tr>
+        <tr><td>✕</td><td>Removes the section from this arrangement. Restore brings a deleted section back.</td></tr>
+        <tr><td>Double-tap a section</td><td>Opens Change key for that section, so a later chorus can sit in a new key.</td></tr>
+      </tbody>
+    </table>
+    <p>The preview shows the arrangement in order. Tap <strong>💾 Save</strong> to build the new PDF for the group. The original file is kept, so you can open Arrange later and start from the uncut chart. Tap ‹ and confirm Discard if you want to leave without saving.</p>
+  </section>
+
+  <section id="legacy">
+    <div class="section-number">Section 18</div>
+    <h2>Legacy Copies &amp; Replace PDF</h2>
+
+    <h3>Legacy folder <span class="badge badge-leader">Leader</span></h3>
+    <p>Legacy holds older keys of a song. The main library stays short, and new setlists pick from the current charts. Old setlists that already use a Legacy copy still open that copy.</p>
+    <img class="shot" src="manual-img/legacy.png" alt="Legacy folder in the song library">
+    <p class="shot-caption">Legacy. Tap the folder row to show older keys. Meaning search skips this folder.</p>
+    <ul>
+      <li><strong>Add to Legacy</strong> moves a main-library song into the folder and names it like <em>Legacy - Song Title (G)</em>.</li>
+      <li><strong>Make default</strong> on a Legacy song brings that copy back as the main chart and moves other main copies of the same title into Legacy.</li>
+    </ul>
+
+    <h3>Replace PDF <span class="badge badge-leader">Leader</span></h3>
+    <p>Use Replace PDF when you have a corrected chart of the same song. Notes, tempo, play history, and the song name stay. Any saved arrangement is cleared, because the new file may have different pages. After replacing, arrange the new chart if you still need a custom order.</p>
+    <ol class="step-list">
+      <li>In the Song Library, tap <strong>··· → 🔄 Replace PDF</strong>.</li>
+      <li>Choose the new file and confirm.</li>
+      <li>The next time someone opens the song, the device refreshes its cached copy.</li>
+    </ol>
+  </section>
+
+  <section id="offline">
+    <div class="section-number">Section 19</div>
+    <h2>Offline Mode</h2>
+    <p>BandNotes is built for a room with weak Wi-Fi. Open the setlists you need while you still have a connection. After that, the charts and your notes work offline.</p>
+    <table class="feature-table">
+      <thead><tr><th>Situation</th><th>What happens</th></tr></thead>
+      <tbody>
+        <tr><td>Setlist opened earlier with Wi-Fi</td><td>PDFs and notes load from the device.</td></tr>
+        <tr><td>First open, no Wi-Fi</td><td>BandNotes looks for a cached copy. If none exists, it asks you to open the set once while online.</td></tr>
+        <tr><td>Group page, no Wi-Fi</td><td>The last known setlist list is shown from cache. Cached sets show 💾.</td></tr>
+        <tr><td>Notes written offline</td><td>Notes save on the device and sync when the connection returns.</td></tr>
+        <tr><td>Share notes offline</td><td>Sharing needs a connection. Your local notes stay as they are.</td></tr>
+      </tbody>
+    </table>
+    <p>A yellow offline banner appears at the top when the device has no connection. The app itself is cached, so it can still open after the first visit.</p>
+  </section>
+
+  <section id="backups">
+    <div class="section-number">Section 20</div>
+    <h2>Backups &amp; Storage</h2>
+
+    <h3>Local PDF cache</h3>
+    <p>When a setlist’s PDFs are fully stored on the device, the row shows <strong>💾</strong>. That set can open offline.</p>
+
+    <h3>Old backups</h3>
+    <p>If a cached setlist has not been opened for 30 days, BandNotes shows <strong>📦 Old Backups</strong>:</p>
+    <table class="feature-table">
+      <thead><tr><th>Choice</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td>Keep permanently</td><td>Stops flagging those backups as old.</td></tr>
+        <tr><td>Remind me in 30 days</td><td>Hides the dialog until next month.</td></tr>
+        <tr><td>Delete backups</td><td>Removes the old PDF files from this device. The setlists stay in the cloud.</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Cloud notes</h3>
+    <p>Text notes also save to the cloud for your login. If you get a new device or clear browser data, open the song while online and the notes come back.</p>
+
+    <h3>Download folder</h3>
+    <p>On desktop Chrome or Edge, tap <strong>📁</strong> on the group page to choose a folder for exported PDFs. Clear Folder returns to the browser’s usual Downloads folder. On iPad, PDFs open in a new tab so you can save or share them.</p>
+  </section>
+
+  <section id="tips">
+    <div class="section-number">Section 21</div>
+    <h2>Tips &amp; Troubleshooting</h2>
+
+    <h3>Add to Home Screen</h3>
+    <ol class="step-list">
+      <li>Open BandNotes in Safari.</li>
+      <li>Tap Share, then <strong>Add to Home Screen</strong>.</li>
+      <li>Open BandNotes from the Home Screen icon.</li>
+    </ol>
+
+    <h3>Several devices</h3>
+    <p>Each phone, tablet, and computer is its own login. Give each one a clear device name so People stays readable. The invite code identifies the group.</p>
+
+    <h3>Notes look missing</h3>
+    <p>Open the song while online. Notes restore from the cloud for your login. If the cloud cannot be reached, BandNotes uses the copy on this device.</p>
+
+    <h3>A setlist will not open offline</h3>
+    <p>Open it once while connected. Do that before rehearsal if the venue Wi-Fi is unreliable.</p>
+
+    <h3>The chart looks soft</h3>
+    <p>BandNotes draws PDFs at full screen resolution. A blurry chart usually means the source file is a low-resolution scan. A vector PDF from a chart program stays sharp.</p>
+
+    <h3>The keyboard covers a note</h3>
+    <p>BandNotes scrolls the note box into view after the keyboard opens. If it is still covered, scroll the page a little.</p>
+
+    <h3>Upload failed</h3>
+    <p>Check the connection and try a smaller PDF if a large file times out.</p>
+
+    <h3>I lost my group</h3>
+    <p>Open Band Groups. Owners are restored from the cloud. Anyone can also Join Group with the invite code.</p>
+
+    <h3>Search finds nothing</h3>
+    <p>Read the line under the search box. If it offers Did you mean, tap that suggestion. Switch between Text and Meaning if you remember the theme rather than the words.</p>
   </section>
 
   <hr>
   <div class="manual-footer">
-    <p>BandNotes &nbsp;·&nbsp; V 4.47 &nbsp;·&nbsp; May 2026</p>
+    <p>BandNotes &nbsp;·&nbsp; V 4.99 &nbsp;·&nbsp; January 2027</p>
     <p style="margin-top:6px;font-size:12px;">For support, contact your group admin.</p>
   </div>
 
